@@ -1,0 +1,74 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [0.2.4] - 2026-12-16
+
+### Added
+
+- **Core infrastructure:** operation registry, typed operations, validated helper, client-side execution
+- **234 privileged operations** across 6 operation modules:
+  - Storage: partitions, filesystems, mounts, LVM, RAID, LUKS, ZFS, Btrfs
+  - Software: APT, dpkg, Flatpak, repositories, PPA, keys
+  - Users: users, groups, password policy, sudo, ACL, UFW, AppArmor, Secure Boot, certificates
+  - System: systemd, GRUB, EFI, kernel modules, hostname, timezone, locale, sysctl, cron, logging, power, firmware
+  - Network: NetworkManager, ip, WireGuard, proxy, SSH, NFS, Samba, WoL
+  - Virtualisation: libvirt/QEMU, Docker/Podman, compose, backups, replication
+- **11 NCurses modules** across 7 categories:
+  - Storage: partitioner, zfs, btrfs
+  - Software: software
+  - System: services, bootloader, system
+  - Network: network
+  - Security: users
+  - Hardware: hardware
+  - Virtualisation: apps
+- **UI components:** control centre, menu, search_menu, list_view, text_input, confirm, message_box
+- **CLI entry points:** `yast`, `yast2`, `stadmin` with direct module invocation and read-only commands
+- **Local DEB package** with Xfce desktop entry, narrow sudoers rule, symlinks
+- **Documentation:** ROADMAP.md, FEATURES.md, PROGRESS.md, CHANGELOG.md
+
+### Verified
+
+- 13/13 unit tests pass
+- Helper self-test: 234 operations registered, audit log writable
+- Control centre pty smoke test: categories, modules, quit
+- Module list: 11 modules across 7 categories
+- Installed on Linux Mint 22.3: yast, yast2, stadmin commands operational
+- Sudo helper: narrow sudoers rule, root execution verified
+
+### Known Limitations
+
+- Storage operations (partition resizing, filesystem creation, LUKS, ZFS/Btrfs destructive operations) implemented but not live-tested per safety directive
+- All destructive features marked **IMPLEMENTED — UNTESTED — MANUAL VALIDATION REQUIRED**
+
+---
+
+## [0.1.0] - 2026-12-15
+
+### Added
+
+- Read-only inventory prototype with 8 storage probes (disks, filesystems, mounts, raid, lvm, luks, btrfs, zfs)
+- Snapshot orchestrator (`inventory.py`)
+- Plain-text report renderer (`render.py`)
+- Read-only NCurses inventory viewer (`ui/ncurses.py`)
+- Unit tests: test_parsers.py, test_probes.py, test_tui.py
+- Verified on host: all probes collect data, report renders, TUI starts
+
+### Verified
+
+- Disks: 8 SATA disks, 3 NVMe disks, 16 ZVOLs
+- ZFS: 3 pools (raidz2, mirror, apple)
+- Btrfs: multiple subvolumes
+- LVM: no VGs
+- Network: NetworkManager active
+- Packages: apt, dpkg, flatpak, python3-apt available
+
+---
+
+## [0.0.x] - 2026-12-15
+
+### Added
+
+- Initial audit of upstream YaST source and licence posture
+- Debian portability validation in unprivileged containers
+- Decision: custom Python implementation with NCurses UI; libstorage-ng/libyui not reused

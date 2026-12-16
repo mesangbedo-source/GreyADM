@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=YaST System Administration
+Comment=YaST-style NCurses system administration centre
+Exec=xfce4-terminal --title="YaST System Administration" -x /usr/bin/python3 -m stadmin
+Icon=utilities-system-settings
+Terminal=false
+Categories=System;Settings;
+Keywords=yast;system;administration;storage;

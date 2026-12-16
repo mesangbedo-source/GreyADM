@@ -1,0 +1,226 @@
+"""Expert Partitioner module: disk/partition/LVM/RAID/LUKS storage views and
+storage operations (all destructive operations go through the helper)."""
+from __future__ import annotations
+
+import json
+import re
+
+from stadmin.modules import register_module
+from stadmin.modules.base import (
+    ModuleContext, confirm, draw_keyhints, fmt_bytes, have, list_view, menu,
+    message_box, run, run_operation, search_menu, text_input,
+)
+
+FSTYPES = ("ext4", "ext3", "ext2", "xfs", "btrfs", "vfat", "ntfs", "ntfs3",
+           "f2fs", "jfs", "reiserfs", "swap", "exfat", "linux-swap")
+
+
+def _snapshot(ctx: ModuleContext) -> dict:
+    return ctx.snapshot
+
+
+def _disks(ctx):
+    d = _snapshot(ctx).get("probes", {}).get("disks", {})
+    return d if d.get("available") else None
+
+
+def _partitions_table(ctx):
+    d = _disks(ctx)
+    if not d:
+        return [], []
+    rows = []
+    cols = [("disk", 14), ("partition", 14), ("size", 12), ("fstype", 10),
+            ("uuid", 20), ("model", 22)]
+    for disk in d.get("disks", []):
+        rows.append([disk["path"], "(whole disk)", fmt_bytes(disk.get("size")),
+                     disk.get("fstype") or "-", disk.get("uuid") or "-",
+                     (disk.get("model") or "")[:22]])
+        for p in disk.get("partitions", []):
+            rows.append([disk["path"], p.get("name") or "", fmt_bytes(p.get("size")),
+                         p.get("fstype") or "-", p.get("uuid") or "-",
+                         (disk.get("model") or "")[:22]])
+    return cols, rows
+
+
+def _select_disk(ctx) -> str | None:
+    d = _disks(ctx)
+    if not d:
+        message_box(ctx.stdscr, "Disks", ["disks probe unavailable"], True)
+        return None
+    items = [(disk["path"], f"{fmt_bytes(disk.get('size'))} {disk.get('model') or ''}".strip())
+             for disk in d.get("disks", [])]
+    idx = search_menu(ctx.stdscr, "Select disk", items, True)
+    return items[idx][0] if idx >= 0 else None
+
+
+def _partition_actions(stdscr, ctx: ModuleContext, disk: str, partname: str) -> None:
+    while True:
+        items = [
+            ("Resize", "Change end position (parted resizepart)"),
+            ("Delete", "Remove partition (irreversible)"),
+            ("Set flag", "boot/esp/lvm/..."),
+            ("Name", "GPT partition name"),
+            ("Back", ""),
+        ]
+        idx = menu(stdscr, f"Partition {partname} on {disk}", items, True)
+        if idx in (-1, 4):
+            return
+        if idx == 0:
+            end = text_input(stdscr, f"New end (e.g. 100GiB or 100%):", True)
+            if end:
+                run_operation(stdscr, ctx, "parted_resizepart",
+                              {"device": disk, "partition": int(re.sub(r"\D", "", partname)),
+                               "end": end}, True)
+        elif idx == 1:
+            if confirm(stdscr, f"Delete partition {partname} on {disk}? This is irreversible.", True):
+                run_operation(stdscr, ctx, "parted_rm",
+                              {"device": disk, "partition": int(re.sub(r"\D", "", partname))}, True)
+        elif idx == 2:
+            flag = menu(stdscr, "Flag", [("boot", ""), ("esp", ""), ("lvm", ""), ("raid", ""),
+                                         ("bios_grub", ""), ("Back", "")], True)
+            if flag >= 0 and flag < 5:
+                state = menu(stdscr, "State", [("on", ""), ("off", "")], True)
+                if state >= 0:
+                    run_operation(stdscr, ctx, "parted_set_flag",
+                                  {"device": disk, "partition": int(re.sub(r"\D", "", partname)),
+                                   "flag": ["boot", "esp", "lvm", "raid", "bios_grub"][flag],
+                                   "state": ["on", "off"][state]}, True)
+        elif idx == 3:
+            name = text_input(stdscr, "Partition name:", True)
+            if name:
+                run_operation(stdscr, ctx, "parted_name",
+                              {"device": disk, "partition": int(re.sub(r"\D", "", partname)),
+                               "name": name}, True)
+
+
+def _disk_actions(stdscr, ctx: ModuleContext, disk: str) -> None:
+    while True:
+        d = _disks(ctx)
+        diskinfo = next((x for x in (d or {}).get("disks", []) if x["path"] == disk), {})
+        parts = diskinfo.get("partitions", [])
+        partitems = [(p.get("name") or "", f"{fmt_bytes(p.get('size'))} {p.get('fstype') or ''}")
+                     for p in parts]
+        items = [
+            ("Create partition", "mkpart (GPT or MBR)"),
+            ("Create partition table", "mklabel gpt/msdos (irreversible)"),
+            ("Wipe filesystem signatures", "wipefs (irreversible)"),
+            ("Resize filesystem", "grow filesystem after partition resize"),
+        ]
+        for p in partitems:
+            items.append((f"Partition {p[0]}", p[1]))
+        items.append(("Back", ""))
+        idx = menu(stdscr, f"Disk {disk}", items, True)
+        if idx in (-1, len(items) - 1):
+            return
+        if idx == 0:
+            start = text_input(stdscr, "Start (e.g. 1MiB):", True)
+            if not start:
+                continue
+            end = text_input(stdscr, "End (e.g. 100%):", True)
+            if not end:
+                continue
+            fstype = menu(stdscr, "Filesystem type",
+                          [(f, "") for f in FSTYPES] + [("Back", "")], True)
+            if fstype >= 0 and fstype < len(FSTYPES):
+                run_operation(stdscr, ctx, "parted_mkpart",
+                              {"device": disk, "table": "gpt", "start": start, "end": end,
+                               "fstype": FSTYPES[fstype] if FSTYPES[fstype] != "linux-swap" else "linux-swap"},
+                              True)
+        elif idx == 1:
+            label = menu(stdscr, "Partition table type", [("gpt", ""), ("msdos", "")], True)
+            if label >= 0:
+                run_operation(stdscr, ctx, "parted_mklabel",
+                              {"device": disk, "label": ["gpt", "msdos"][label]}, True)
+        elif idx == 2:
+            if confirm(stdscr, f"Wipe all filesystem signatures on {disk}?", True):
+                run_operation(stdscr, ctx, "wipefs", {"device": disk}, True)
+        elif idx == 3:
+            fs = menu(stdscr, "Filesystem type to grow", [("ext4", ""), ("xfs", ""), ("btrfs", "")], True)
+            if fs >= 0:
+                dev = text_input(stdscr, "Device or mountpoint to grow:", True)
+                if dev:
+                    run_operation(stdscr, ctx, "fs_resize",
+                                  {"device": dev, "fstype": ["ext4", "xfs", "btrfs"][fs],
+                                   "mountpoint": dev if dev.startswith("/") else ""}, True)
+        else:
+            pi = idx - 4
+            if 0 <= pi < len(partitems):
+                _partition_actions(stdscr, ctx, disk, partitems[pi][0])
+
+
+def _lvm_table(ctx):
+    l = _snapshot(ctx).get("probes", {}).get("lvm", {})
+    cols = [("name", 20), ("type", 8), ("vg", 16), ("size", 12), ("attrs", 12)]
+    rows = []
+    if not l.get("available"):
+        return cols, rows, l.get("reason", "")
+    for pv in l.get("pvs", []):
+        rows.append([pv.get("pv_name", ""), "PV", pv.get("vg_name", ""),
+                     pv.get("pv_size", ""), ""])
+    for vg in l.get("vgs", []):
+        rows.append([vg.get("vg_name", ""), "VG", "", vg.get("vg_size", ""),
+                     f"free={vg.get('vg_free', '')}"])
+    for lv in l.get("lvs", []):
+        rows.append([lv.get("lv_name", ""), "LV", lv.get("vg_name", ""),
+                     lv.get("lv_size", ""), lv.get("lv_attr", "")])
+    return cols, rows, ""
+
+
+def run_partitioner(ctx: ModuleContext) -> None:
+    import curses
+    colors_ok = ctx._colors
+    while True:
+        items = [
+            ("Partitions", "Disks, partitions and filesystems"),
+            ("LVM", "Volume groups and logical volumes"),
+            ("Software RAID", "MD arrays (read-only inventory)"),
+            ("Encryption (LUKS)", "LUKS containers (read-only inventory)"),
+            ("Mounts", "Current mount table"),
+            ("Back", ""),
+        ]
+        idx = menu(ctx.stdscr, "Expert Partitioner", items, colors_ok)
+        if idx in (-1, len(items) - 1):
+            return
+        if idx == 0:
+            disk = _select_disk(ctx)
+            if disk:
+                _disk_actions(ctx.stdscr, ctx, disk)
+        elif idx == 1:
+            cols, rows, reason = _lvm_table(ctx)
+            if reason:
+                message_box(ctx.stdscr, "LVM", [f"unavailable: {reason}"], colors_ok)
+            else:
+                list_view(ctx.stdscr, "LVM", cols, rows, colors_ok)
+        elif idx == 2:
+            r = _snapshot(ctx).get("probes", {}).get("raid", {})
+            if not r.get("available"):
+                message_box(ctx.stdscr, "MD RAID", [f"unavailable: {r.get('reason')}"], colors_ok)
+            else:
+                cols = [("name", 12), ("status", 10), ("level", 8), ("devices", 40)]
+                rows = [[a["path"], a.get("status", ""), a.get("level") or "",
+                         ", ".join(d["device"] for d in a.get("devices", []))]
+                        for a in r.get("arrays", [])]
+                list_view(ctx.stdscr, "MD RAID", cols, rows, colors_ok)
+        elif idx == 3:
+            k = _snapshot(ctx).get("probes", {}).get("luks", {})
+            if not k.get("available"):
+                message_box(ctx.stdscr, "LUKS", [f"unavailable: {k.get('reason')}"], colors_ok)
+            else:
+                cols = [("device", 24), ("fstype", 12), ("mapper", 20)]
+                rows = [[c["device"], c.get("fstype") or "", c.get("mapper") or "(closed)"]
+                        for c in k.get("luks", [])]
+                list_view(ctx.stdscr, "LUKS", cols, rows, colors_ok)
+        elif idx == 4:
+            m = _snapshot(ctx).get("probes", {}).get("mounts", {})
+            if not m.get("available"):
+                message_box(ctx.stdscr, "Mounts", [f"unavailable: {m.get('reason')}"], colors_ok)
+            else:
+                cols = [("target", 28), ("source", 24), ("fstype", 8), ("used", 10), ("size", 10)]
+                rows = [[x.get("target", ""), x.get("source", ""), x.get("fstype") or "",
+                         fmt_bytes(x.get("used")), fmt_bytes(x.get("size"))]
+                        for x in m.get("mounts", [])]
+                list_view(ctx.stdscr, "Mounts", cols, rows, colors_ok)
+
+
+register_module("partitioner", "Storage", "Expert Partitioner",
+                "Disks, partitions, LVM, RAID, LUKS, mounts", run_partitioner)
