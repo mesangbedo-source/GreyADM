@@ -82,6 +82,31 @@ Notes:
 - Works without FUSE via `./stadmin-0.3.1-x86_64.AppImage
   --appimage-extract` then running `squashfs-root/AppRun`.
 
+## Verification results (0.3.1)
+
+- **RPM (fedora:45, rootless podman):** `dnf install` resolves the
+  `python3` dependency, `yast modules` lists modules, `dnf remove` clean.
+  Unsigned artifact: local install accepts with a warning (no signing key
+  configured).
+- **AppImage:** `--appimage-extract` works (no FUSE needed for
+  extraction); `AppRun modules` runs with the bundled CPython 3.12
+  runtime; interactive tmux launch shows the blue ncurses control centre;
+  bundled runtime imports curses + all modules incl. `mok`.
+- **DEB (host, Linux Mint):** installed as `stadmin_0.3.1_all.deb`;
+  `/usr/bin/yast|yast2|stadmin` owned only by `stadmin` (openSUSE YaST
+  ships `/sbin/YaST2` + `/sbin/yast2` — no path collision; the package
+  declares no Conflicts/Replaces and touches no SUSE paths).
+- **DEB (isolated Debian, quay.io/toolbx-images/debian-toolbox):**
+  `dpkg -i stadmin_0.3.1_all.deb` → RC=0, state `ii` after declaring
+  deps are pre-installed (incl. `python3-apt | python3-aptdaemon`);
+  `yast modules` lists 20 modules; `dpkg -r` clean; prerm removes
+  `/etc/sudoers.d/99-stadmin`. User config preserved: `~/.config/stadmin/
+  hosts.json` written before a reinstall survived it untouched.
+- **Linux Mint:** the development host is Linux Mint 22.3 with 0.3.1
+  installed and fully functional (all module e2e tests run natively);
+  Ubuntu-24.04 container smoke test optional (docker.io DNS-poisoned;
+  mirror.gcr.io slow — not blocking).
+
 ## Network/build environment notes (this workspace)
 
 - docker.io registry DNS is poisoned (resolves to unreachable IPs);
