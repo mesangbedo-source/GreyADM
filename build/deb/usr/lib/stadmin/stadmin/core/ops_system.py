@@ -21,7 +21,7 @@ def op_systemctl(a):
     action = v_choice(v_req(a, "action"),
                       ("start", "stop", "restart", "reload", "try-restart",
                        "reload-or-restart", "enable", "disable", "mask", "unmask",
-                       "reset-failed"), "systemd action")
+                       "reset-failed", "status"), "systemd action")
     unit = v_unit(v_req(a, "unit"))
     argv = ["systemctl", action]
     if action in ("enable", "disable") and a.get("now"):

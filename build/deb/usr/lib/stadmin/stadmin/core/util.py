@@ -32,15 +32,24 @@ def run(argv: list[str], timeout: int = DEFAULT_TIMEOUT, input_text: str | None 
             os.makedirs(os.path.dirname(os.path.abspath(stdout_file)) or ".", exist_ok=True)
             out_fp = open(stdout_file, "ab")
         try:
-            p = subprocess.run(
-                argv, capture_output=(out_fp is None), stdout=(out_fp or subprocess.PIPE),
-                text=True, timeout=timeout,
-                input=input_text, check=False, env=e, cwd=cwd,
-            )
+            # capture_output and an explicit stdout/stderr cannot be combined
+            # (ValueError on Python >= 3.10.1), so pick one form per branch.
+            if out_fp:
+                p = subprocess.run(
+                    argv, stdout=out_fp, stderr=subprocess.PIPE,
+                    text=True, timeout=timeout,
+                    input=input_text, check=False, env=e, cwd=cwd,
+                )
+            else:
+                p = subprocess.run(
+                    argv, capture_output=True,
+                    text=True, timeout=timeout,
+                    input=input_text, check=False, env=e, cwd=cwd,
+                )
         finally:
             if out_fp:
                 out_fp.close()
-        return p.returncode, p.stdout or "", p.stderr
+        return p.returncode, p.stdout or "", p.stderr or ""
     except FileNotFoundError:
         return 127, "", f"binary not found: {argv[0]}"
     except subprocess.TimeoutExpired:

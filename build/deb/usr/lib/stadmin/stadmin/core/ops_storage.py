@@ -820,7 +820,10 @@ def op_zpool_destroy(a):
 @register("zpool_scrub")
 def op_zpool_scrub(a):
     pool = v_zfs_name(v_req(a, "pool"), "pool name")
-    action = v_choice(v_opt(a, "action", "start"), ("start", "stop", "pause"), "action")
+    action = v_choice(v_opt(a, "action", "start"), ("start", "stop", "pause", "status"), "action")
+    if action == "status":
+        return Prepared("zpool_scrub", a, f"ZFS scrub status on {pool}",
+                        [Cmd(["zpool", "scrub", "-s", pool])])
     flag = {"start": [], "stop": ["-s"], "pause": ["-p"]}[action]
     return Prepared("zpool_scrub", a, f"ZFS scrub {action} on {pool}",
                     [Cmd(["zpool", "scrub"] + flag + [pool])])

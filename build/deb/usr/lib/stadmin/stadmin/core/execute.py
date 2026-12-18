@@ -11,18 +11,24 @@ import sys
 from stadmin.core import ops as opsmod
 from stadmin.core.util import ValidationError
 
-HELPER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                      "helper.py")
+HERE = os.path.dirname(os.path.abspath(__file__))
+HELPER = os.path.join(os.path.dirname(HERE), "helper.py")
+INSTALLED_HELPER = "/usr/lib/stadmin/stadmin/core/helper.py"
 PY = sys.executable or "/usr/bin/python3"
 
 
 def helper_available() -> bool:
-    return os.path.exists(HELPER)
+    return os.path.exists(HELPER) or os.path.exists(INSTALLED_HELPER)
 
 
 def run_helper(args: list[str], stdin: str | None = None, sudo: bool = True) -> dict:
-    argv = ([ "sudo", "-n"] if sudo and os.geteuid() != 0 else []) + \
-           [PY, HELPER] + args
+    helper = HELPER if os.path.exists(HELPER) else INSTALLED_HELPER
+    if os.geteuid() == 0:
+        argv = [PY, helper] + args
+    elif sudo:
+        argv = ["sudo", "-n", PY, helper] + args
+    else:
+        return {"ok": False, "error": "privileged operation requires root"}
     try:
         p = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:
@@ -39,6 +45,7 @@ def run_helper(args: list[str], stdin: str | None = None, sudo: bool = True) -> 
 def prepare_local(op: str, args: dict) -> dict:
     """Prepare without privilege; returns the same shape as the helper."""
     try:
+        opsmod.load_operations()
         prep = opsmod.prepare(op, args)
         return {"ok": True, "prepared": {
             "op": prep.op, "description": prep.description,

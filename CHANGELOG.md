@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.5] - 2026-12-18
+
+### Fixed
+
+- **core/util.py `run()`:** passing `capture_output=True` together with an
+  explicit `stdout` raised `ValueError: stdout and stderr arguments may not be
+  used with capture_output` on Python >= 3.10.1, crashing every interactive
+  module listing that goes through `modules.base.run` (Virtualisation
+  Docker/Podman, Hardware, Network, Services, Software, System, Bootloader,
+  Users, ZFS). The function now uses `capture_output=True` when capturing and
+  explicit `stdout`/`stderr=PIPE` for the `stdout_file` branch; stderr is
+  captured and returned there instead of leaking to the terminal.
+- **tests:** added `tests/test_util_run.py` regression tests covering the
+  reported exception, stderr capture, exit codes, timeout, stdin input and
+  `stdout_file` behaviour.
+
 ## [0.2.4] - 2026-12-16
 
 ### Added
