@@ -85,6 +85,11 @@ def build_sections(snap: dict) -> list[tuple[str, list[str]]]:
 def run_tui(snap: dict) -> None:
     """Interactive ncurses loop over build_sections(snap). Blocking; 'q' quits."""
     import curses
+    try:
+        import locale
+        locale.setlocale(locale.LC_ALL, "")
+    except Exception:
+        pass
 
     def _main(stdscr):
         curses.curs_set(0)

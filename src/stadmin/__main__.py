@@ -23,6 +23,11 @@ from stadmin.core.execute import prepare_local, run_helper
 
 def _open_module(name: str) -> int:
     import curses
+    try:
+        import locale
+        locale.setlocale(locale.LC_ALL, "")
+    except Exception:
+        pass
     from stadmin.modules import load_all, get as get_module
     from stadmin.modules.base import ModuleContext, init_colors, menu, message_box
 

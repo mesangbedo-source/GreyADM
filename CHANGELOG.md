@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.6] - 2026-12-18
+
+### Changed
+
+- **ncurses interface: classic YaST blue theme.** Full-screen blue
+  background, white text, cyan selection bar, yellow key hints, white bold
+  frame titles (active frame bold white, inactive cyan); monochrome
+  fallback without color support.
+- **Control centre: two-frame YaST main window.** Categories frame (left)
+  and modules-of-active-category frame (right), title bar, bottom key-hint
+  bar; Tab/arrows switch frames, Enter opens a module, Esc/q backs out.
+  Minimum terminal size 60x12 with a friendly message below it.
+
+### Fixed
+
+- **menu() start bug:** the 4th positional parameter was `start`, so every
+  caller passing `colors_ok` positionally (`True` -> 1) opened menus with
+  the first item skipped. Signature reordered to
+  `menu(stdscr, title, items, colors_ok=True, start=0)`.
+- **search_menu/list_view column overlap:** long labels ran into the
+  description column; label/description columns are now computed and
+  truncated per cell.
+- **Widget resize handling:** menu, search_menu, list_view, message_box,
+  confirm and _double_confirm now redraw on KEY_RESIZE.
+- **tests:** added tests/test_ui.py (signature regression, category order,
+  pane geometry).
+
 ## [0.2.5] - 2026-12-18
 
 ### Fixed
