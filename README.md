@@ -1,53 +1,40 @@
-# Debian-native YaST-inspired NCurses Storage Administrator (working name)
+# YaIST — Yet another Intelligent Setup Tool
 
-Reference audit: [docs/audit/2026-12-02-initial-source-licence-audit.md](docs/audit/2026-12-02-initial-source-licence-audit.md)
-Module contracts: [docs/MODULES.md](docs/MODULES.md)
+## Introduction
 
-## Status
+YaIST is an open-source, AI-assisted Linux system administration control panel inspired by YaST and the practical system administration utilities of MX Linux. It brings existing Linux command-line tools together within a unified, keyboard-driven ncurses interface, making local and remote system administration more accessible without requiring users to memorize numerous commands, arguments and configuration procedures.
 
-Milestone 1: **read-only inventory prototype** complete, incl. the M10
-ncurses TUI (`python3 -m stadmin tui`). Debian portability of the upstream
-YaST stack (libstorage-ng + libyui/libyui-ncurses) was validated in
-unprivileged containers on Debian trixie; decision: see
-[docs/DECISION-2026-12-16-debian-portability.md](docs/DECISION-2026-12-16-debian-portability.md).
-This prototype makes **no changes to disks**. It discovers disks, partitions, filesystems,
-mounts, MD RAID, LVM, LUKS, Btrfs and ZFS from userspace query interfaces only.
+## Motivation
 
-## Layout
+I started using openSUSE in 2011 and remained loyal to the distribution for more than a decade, primarily because of two outstanding tools: YaST and Snapper. These tools made Linux system administration, maintenance and recovery remarkably convenient.
 
-```
-src/stadmin/
-  model.py        # typed dataclasses, JSON-serializable snapshot
-  probes/         # one module per storage technology, independent
-    disks.py      # lsblk -J (disks, partitions, stable ids)
-    filesystems.py# blkid
-    mounts.py     # findmnt -J
-    raid.py       # /proc/mdstat (+ mdadm --detail when permitted)
-    lvm.py        # vgs/pvs/lvs --reportformat json
-    luks.py       # cryptsetup list
-    btrfs.py      # btrfs filesystem show/df
-    zfs.py        # zpool/zfs -p -H (optional backend)
-  inventory.py    # orchestrator: run probes, merge snapshot
-  render.py       # plain-text report renderer
-  ui/             # (later) ncurses UI, kept independent of probes
-tests/            # read-only smoke tests against the running host
-docs/audit/       # licence/source audit
-```
+However, the decision to move away from YaST left me deeply disappointed and pushed me to start distribution hopping again. During this journey, I discovered that Timeshift, combined with Btrfs and grub-btrfs, provided an excellent alternative to Snapper for my workflow. Unfortunately, I could not find an equally satisfactory replacement for YaST.
 
-## Usage
+Rather than continue searching, I decided to build my own through vibe coding. This decision gave birth to YaIST — Yet another Intelligent Setup Tool.
 
-```sh
-python3 -m stadmin report        # read-only inventory to stdout
-python3 -m stadmin json          # machine-readable snapshot
-python3 -m stadmin tui           # read-only ncurses viewer
-python3 -m unittest discover -s tests -v
-```
+## Philosophy
 
-## Rules
+Linux already has an abundance of powerful command-line utilities. The challenge is often not the absence of functionality but the difficulty of remembering how to access and use it.
 
-- Read-only by design; no destructive command is ever invoked by this code.
-- Some queries (mdadm --detail, btrfs on some filesystems, ZFS) need root;
-  probes degrade gracefully when unauthorized.
-- Licence posture per the audit: yast-storage-ng / libstorage-ng are GPL-2.0;
-  this prototype is original code and depends only on standard Debian tools
-  (util-linux, mdadm, LVM2, cryptsetup, btrfs-progs, OpenZFS).
+YaIST is built on a simple philosophy: do not reinvent the wheel. Instead, make mature Linux administration tools accessible through a centralized control panel, reuse existing open-source solutions where appropriate, and introduce artificial intelligence where it provides genuine practical value.
+
+YaIST aims to support both conventional system administration and AI-assisted problem resolution. With **OK**, users can perform conventional administration operations. With **AI OK**, a configured large language model can investigate errors, resolve dependencies, adapt its execution strategy and verify whether the requested objective has been achieved.
+
+The project also aims to support agentless remote administration through SSH, allowing users to manage multiple Linux machines from a single terminal.
+
+## Safety Principles
+
+AI-assisted administration must respect two fundamental boundaries:
+
+- Never destroy user data.
+- Never modify the communication infrastructure upon which remote administration and AI connectivity depend.
+
+The administrator must remain in control of critical system operations.
+
+## Vision
+
+YaIST aims to preserve the convenience of centralized Linux system administration while extending it into the era of artificial intelligence.
+
+It is not an official continuation of YaST, nor is it affiliated with SUSE or MX Linux. It is an independent project inspired by their contributions to the Linux ecosystem and motivated by the practical problems encountered during my own Linux journey.
+
+**Inspired by YaST. Built upon existing Linux tools. Reimagined for the AI era.**
