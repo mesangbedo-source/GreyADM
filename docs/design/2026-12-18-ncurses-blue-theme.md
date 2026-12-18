@@ -5,10 +5,10 @@ Status: implemented
 
 ## Intent
 
-Make the STAdmin ncurses control centre look and behave like the classic
+Make the YaiST ncurses control centre look and behave like the classic
 YaST text-mode interface (references: openSUSE Leap 15.1 "YaST in Text
 Mode" chapter; screenshots yast2_ncurses_main.png / hypervisor-and-tools.png)
-while keeping STAdmin's identity, all seven categories and all existing
+while keeping YaiST's identity, all seven categories and all existing
 functionality.
 
 ## Visual reference (extracted from the reference screenshots)
@@ -21,7 +21,7 @@ functionality.
 
 ## Approach
 
-Chosen: restyle the existing widget layer (`stadmin/modules/base.py`) and
+Chosen: restyle the existing widget layer (`yaist/modules/base.py`) and
 rewrite the control centre as the classic two-frame main window. Rejected:
 a new UI framework (architectural redesign, explicitly out of scope) and
 per-module restyling (duplicated, inconsistent).
@@ -43,8 +43,8 @@ Decisions (mine, per task constraints):
 
 ## Files
 
-- `src/stadmin/modules/base.py` — widget layer restyle + menu signature
-- `src/stadmin/ui/control_centre.py` — two-frame main window
+- `src/yaist/modules/base.py` — widget layer restyle + menu signature
+- `src/yaist/ui/control_centre.py` — two-frame main window
 - `tests/test_ui.py` — regression tests
 
 ## Verification

@@ -7,8 +7,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from stadmin.modules import categories, get, load_all  # noqa: E402
-from stadmin.modules.hardware import MENU_ITEMS  # noqa: E402
+from yaist.modules import categories, get, load_all  # noqa: E402
+from yaist.modules.hardware import MENU_ITEMS  # noqa: E402
 
 
 class HardwareMenuTest(unittest.TestCase):

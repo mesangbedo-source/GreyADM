@@ -21,7 +21,7 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 
 4. **NCurses compatibility:** All UI components work in terminals without X, support SSH, terminal resizing, and function-key navigation.
 
-5. **Local installation:** `yast`, `yast2`, `stadmin` commands available immediately; Xfce menu entry launches NCurses centre in terminal.
+5. **Local installation:** `yaist`, `yaist2`, `yaist` commands available immediately; Xfce menu entry launches NCurses centre in terminal.
 
 6. **No destructive operations during development:** All storage testing is read-only; destructive features are implemented but require manual validation.
 
@@ -33,31 +33,31 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 ┌─────────────────────────────────────────────────────────┐
 │  UI Layer (NCurses)                                     │
 │  - Control centre, modules, widgets                     │
-│  - src/stadmin/ui/, src/stadmin/modules/                │
+│  - src/yaist/ui/, src/yaist/modules/                │
 └─────────────────────────────────────────────────────────┘
                           ↓
 ┌─────────────────────────────────────────────────────────┐
 │  Module Layer                                           │
 │  - 11 modules (partitioner, zfs, btrfs, software, ...)  │
-│  - src/stadmin/modules/*.py                             │
+│  - src/yaist/modules/*.py                             │
 └─────────────────────────────────────────────────────────┘
                           ↓
 ┌─────────────────────────────────────────────────────────┐
 │  Operation Layer                                        │
 │  - 234 typed operations, validated arguments            │
-│  - src/stadmin/core/ops*.py                             │
+│  - src/yaist/core/ops*.py                             │
 └─────────────────────────────────────────────────────────┘
                           ↓
 ┌─────────────────────────────────────────────────────────┐
 │  Helper Layer (privileged executor)                     │
 │  - sudo-only, audited, ephemeral secrets                │
-│  - src/stadmin/core/helper.py                           │
+│  - src/yaist/core/helper.py                           │
 └─────────────────────────────────────────────────────────┘
                           ↓
 ┌─────────────────────────────────────────────────────────┐
 │  Probe Layer (read-only inventory)                      │
 │  - 8 probes (disks, filesystems, mounts, raid, lvm, ...)│
-│  - src/stadmin/probes/*.py                              │
+│  - src/yaist/probes/*.py                              │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -70,32 +70,32 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 **Purpose:** Collect read-only system information without mutation.
 
 **Components:**
-- `src/stadmin/probes/base.py`: Shared probe infrastructure (run, have, unavailable)
-- `src/stadmin/probes/disks.py`: lsblk -J (disks, partitions, stable ids)
-- `src/stadmin/probes/filesystems.py`: blkid -o export
-- `src/stadmin/probes/mounts.py`: findmnt -J
-- `src/stadmin/probes/raid.py`: /proc/mdstat, mdadm --detail
-- `src/stadmin/probes/lvm.py`: vgs/pvs/lvs --reportformat json
-- `src/stadmin/probes/luks.py`: lsblk (crypto_LUKS detection)
-- `src/stadmin/probes/btrfs.py`: btrfs filesystem show
-- `src/stadmin/probes/zfs.py`: zpool/zfs list
+- `src/yaist/probes/base.py`: Shared probe infrastructure (run, have, unavailable)
+- `src/yaist/probes/disks.py`: lsblk -J (disks, partitions, stable ids)
+- `src/yaist/probes/filesystems.py`: blkid -o export
+- `src/yaist/probes/mounts.py`: findmnt -J
+- `src/yaist/probes/raid.py`: /proc/mdstat, mdadm --detail
+- `src/yaist/probes/lvm.py`: vgs/pvs/lvs --reportformat json
+- `src/yaist/probes/luks.py`: lsblk (crypto_LUKS detection)
+- `src/yaist/probes/btrfs.py`: btrfs filesystem show
+- `src/yaist/probes/zfs.py`: zpool/zfs list
 
 **Contract:** Each probe exposes `collect() -> dict` returning JSON-serializable data with `available` flag. Probes never raise; they return `{"available": False, "reason": ...}` on failure.
 
-**Snapshot:** `src/stadmin/inventory.py` runs all probes and merges into a single snapshot dict with timestamp.
+**Snapshot:** `src/yaist/inventory.py` runs all probes and merges into a single snapshot dict with timestamp.
 
 ### Operation Registry
 
 **Purpose:** Define, validate, and preview privileged operations.
 
 **Components:**
-- `src/stadmin/core/ops.py`: Registry, Prepared dataclass, Cmd/FileEdit/Pipeline/Ephemeral actions
-- `src/stadmin/core/ops_storage.py`: 64 storage operations
-- `src/stadmin/core/ops_software.py`: 20 software operations
-- `src/stadmin/core/ops_users.py`: 24 security operations
-- `src/stadmin/core/ops_system.py`: 28 system operations
-- `src/stadmin/core/ops_network.py`: 24 network operations
-- `src/stadmin/core/ops_virt.py`: 18 virtualisation operations
+- `src/yaist/core/ops.py`: Registry, Prepared dataclass, Cmd/FileEdit/Pipeline/Ephemeral actions
+- `src/yaist/core/ops_storage.py`: 64 storage operations
+- `src/yaist/core/ops_software.py`: 20 software operations
+- `src/yaist/core/ops_users.py`: 24 security operations
+- `src/yaist/core/ops_system.py`: 28 system operations
+- `src/yaist/core/ops_network.py`: 24 network operations
+- `src/yaist/core/ops_virt.py`: 18 virtualisation operations
 
 **Contract:** Each operation is registered with `@register("op_name")` decorator and accepts a dict of validated arguments. The prepare function returns a `Prepared` object with:
 - `op`: operation name
@@ -113,8 +113,8 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 **Purpose:** Execute validated operations with root privileges, audit logging, and secret handling.
 
 **Components:**
-- `src/stadmin/core/helper.py`: Privileged executor
-- `/etc/sudoers.d/99-stadmin`: Narrow sudo rule
+- `src/yaist/core/helper.py`: Privileged executor
+- `/etc/sudoers.d/99-yaist`: Narrow sudo rule
 
 **Modes:**
 - `--prepare OP [json-args]`: Validate and preview (no execution)
@@ -128,8 +128,8 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 - Arguments re-validated by prepare function
 - Commands run without shell (subprocess with argv list)
 - Secrets passed via stdin or temporary 0600 files
-- All activity logged to `/var/log/stadmin.log` with redacted arguments
-- File edits are atomic with timestamped backups in `/var/backups/stadmin/`
+- All activity logged to `/var/log/yaist.log` with redacted arguments
+- File edits are atomic with timestamped backups in `/var/backups/yaist/`
 
 **Execution flow:**
 1. Parse JSON plan from stdin
@@ -148,7 +148,7 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 **Purpose:** Prepare, preview, confirm, and execute operations through the helper.
 
 **Components:**
-- `src/stadmin/core/execute.py`: prepare_local, run_helper, plan_execute
+- `src/yaist/core/execute.py`: prepare_local, run_helper, plan_execute
 
 **Functions:**
 - `prepare_local(op, args)`: Prepare without privilege (for preview)
@@ -160,9 +160,9 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 **Purpose:** NCurses-based interactive interface with categorized module navigation.
 
 **Components:**
-- `src/stadmin/ui/control_centre.py`: Main control centre loop
-- `src/stadmin/modules/base.py`: ModuleContext, curses widgets, operation runner
-- `src/stadmin/modules/*.py`: 11 module implementations
+- `src/yaist/ui/control_centre.py`: Main control centre loop
+- `src/yaist/modules/base.py`: ModuleContext, curses widgets, operation runner
+- `src/yaist/modules/*.py`: 11 module implementations
 
 **Widgets:**
 - `menu`: Vertical menu with keyboard navigation
@@ -179,17 +179,17 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 **Purpose:** Interactive module implementations for each administration domain.
 
 **Components:**
-- `src/stadmin/modules/partitioner.py`: Expert Partitioner
-- `src/stadmin/modules/storage_zfs.py`: ZFS module
-- `src/stadmin/modules/storage_btrfs.py`: Btrfs module
-- `src/stadmin/modules/software.py`: Software management
-- `src/stadmin/modules/services.py`: Systemd services
-- `src/stadmin/modules/network.py`: Network configuration
-- `src/stadmin/modules/users.py`: Users & security
-- `src/stadmin/modules/bootloader.py`: Bootloader & kernel
-- `src/stadmin/modules/system.py`: System administration
-- `src/stadmin/modules/hardware.py`: Hardware information
-- `src/stadmin/modules/apps.py`: Virtualisation & containers
+- `src/yaist/modules/partitioner.py`: Expert Partitioner
+- `src/yaist/modules/storage_zfs.py`: ZFS module
+- `src/yaist/modules/storage_btrfs.py`: Btrfs module
+- `src/yaist/modules/software.py`: Software management
+- `src/yaist/modules/services.py`: Systemd services
+- `src/yaist/modules/network.py`: Network configuration
+- `src/yaist/modules/users.py`: Users & security
+- `src/yaist/modules/bootloader.py`: Bootloader & kernel
+- `src/yaist/modules/system.py`: System administration
+- `src/yaist/modules/hardware.py`: Hardware information
+- `src/yaist/modules/apps.py`: Virtualisation & containers
 
 **Contract:** Each module exposes `run(ctx: ModuleContext) -> None` which draws interactive views and returns when the user quits the module.
 
@@ -201,7 +201,7 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 
 ### Read-Only Inventory
 
-1. User runs `yast report` or opens control centre.
+1. User runs `yaist report` or opens control centre.
 2. `inventory.collect_snapshot()` runs all 8 probes.
 3. Each probe collects data via subprocess (lsblk, blkid, findmnt, etc.).
 4. Probes return JSON-serializable dicts with `available` flag.
@@ -239,12 +239,12 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 ### Sudo-Only Execution
 
 - Helper requires root (euid == 0).
-- Narrow sudoers rule: `<user> ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/stadmin/stadmin/core/helper.py`
+- Narrow sudoers rule: `<user> ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py`
 - No NOPASSWD for arbitrary commands.
 
 ### Audit Logging
 
-- All operations logged to `/var/log/stadmin.log`.
+- All operations logged to `/var/log/yaist.log`.
 - Arguments are redacted (passwords, passphrases, secrets).
 - Log includes timestamp, uid, operation name, result.
 
@@ -252,12 +252,12 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 
 - Passwords/passphrases passed via stdin or temporary 0600 files.
 - Secrets are redacted in logs and previews.
-- Ephemeral files are created in `/run/stadmin-keys/` with 0600 mode.
+- Ephemeral files are created in `/run/yaist-keys/` with 0600 mode.
 
 ### Atomic File Edits
 
 - Configuration files are written atomically (write to temp, fsync, rename).
-- Timestamped backups are created in `/var/backups/stadmin/`.
+- Timestamped backups are created in `/var/backups/yaist/`.
 - Rollback is possible by restoring from backup.
 
 ---
@@ -266,26 +266,26 @@ Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint an
 
 ### Adding a New Operation
 
-1. Add operation to `src/stadmin/core/ops_*.py` using `@register("op_name")` decorator.
+1. Add operation to `src/yaist/core/ops_*.py` using `@register("op_name")` decorator.
 2. Validate arguments with `v_*` helpers from `util.py`.
 3. Return `Prepared` object with commands, file edits, warnings, rollback hint.
-4. Test with `yast prepare <op> '<args>'`.
+4. Test with `yaist prepare <op> '<args>'`.
 5. Update `docs/OPERATIONS.md`.
 
 ### Adding a New Module
 
-1. Create `src/stadmin/modules/<name>.py`.
+1. Create `src/yaist/modules/<name>.py`.
 2. Implement `run(ctx: ModuleContext) -> None` function.
 3. Register module with `@register_module(key, category, title, description, run_fn)`.
-4. Add import to `src/stadmin/modules/__init__.py` `load_all()`.
-5. Test with `yast <name>`.
+4. Add import to `src/yaist/modules/__init__.py` `load_all()`.
+5. Test with `yaist <name>`.
 
 ### Adding a New Probe
 
-1. Create `src/stadmin/probes/<name>.py`.
+1. Create `src/yaist/probes/<name>.py`.
 2. Implement `collect() -> dict` function.
-3. Add to `src/stadmin/probes/__init__.py` PROBES list.
-4. Test with `yast report` or `yast json`.
+3. Add to `src/yaist/probes/__init__.py` PROBES list.
+4. Test with `yaist report` or `yaist json`.
 
 ---
 

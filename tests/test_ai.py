@@ -13,9 +13,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from stadmin.core import ai  # noqa: E402
-from stadmin.modules import categories, get, load_all  # noqa: E402
-from stadmin.modules.ai_kernel import latest_per_series, parse_releases  # noqa: E402
+from yaist.core import ai  # noqa: E402
+from yaist.modules import categories, get, load_all  # noqa: E402
+from yaist.modules.ai_kernel import latest_per_series, parse_releases  # noqa: E402
 
 REAL_CONFIG_DIR = ai.CONFIG_DIR
 REAL_CONFIG_PATH = ai.CONFIG_PATH
@@ -24,6 +24,8 @@ REAL_CONFIG_PATH = ai.CONFIG_PATH
 def _isolate(td):
     ai.CONFIG_DIR = os.path.join(td, "cfg")
     ai.CONFIG_PATH = os.path.join(ai.CONFIG_DIR, "ai.json")
+    ai.LEGACY_CONFIG_DIR = os.path.join(td, "legacy-cfg")
+    ai.LEGACY_CONFIG_PATH = os.path.join(ai.LEGACY_CONFIG_DIR, "ai.json")
 
 
 def _restore():
@@ -172,7 +174,7 @@ class ReleasesParseTest(unittest.TestCase):
 
     def test_no_version_hardcoded_in_module(self):
         src = open(os.path.join(os.path.dirname(__file__), "..", "src",
-                                "stadmin", "modules", "ai_kernel.py")).read()
+                                "yaist", "modules", "ai_kernel.py")).read()
         import re
         self.assertIsNone(re.search(r'"6\.\d+\.\d+"', src))
 

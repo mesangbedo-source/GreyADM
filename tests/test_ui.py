@@ -15,8 +15,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from stadmin.modules import base, categories, load_all  # noqa: E402
-from stadmin.ui import control_centre  # noqa: E402
+from yaist.modules import base, categories, load_all  # noqa: E402
+from yaist.ui import control_centre  # noqa: E402
 
 
 class MenuSignatureTest(unittest.TestCase):

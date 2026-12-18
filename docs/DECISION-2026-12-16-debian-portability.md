@@ -52,15 +52,15 @@ CMake 3.31.6, GNU autotools. Workspace: `/home/research/tmp/yast-port`.
 
 ## Phase 3 decision
 
-**Primary path stays native stadmin (Python probes + Python curses TUI).**
+**Primary path stays native yaist (Python probes + Python curses TUI).**
 
 Rationale:
 
 1. The YaST stack has no Debian packaging; adopting it means we would own
    and maintain Debian packaging for libstorage-ng, libyui, libyui-ncurses
    (and eventually the rest of yast2) — heavy, permanent maintenance for a
-   read-only inventory use case that stadmin already covers on the host.
-2. stadmin's probe layer already works natively on this host (8 probes,
+   read-only inventory use case that yaist already covers on the host.
+2. yaist's probe layer already works natively on this host (8 probes,
    13 tests green) and its snapshot contract keeps the UI independent.
 3. The validated libstorage-ng/libyui path is retained as a **reference
    design**: its `Actiongraph`/`CompoundAction` model and `SystemCmd`
@@ -69,8 +69,8 @@ Rationale:
 
 ## Phase 4 deliverable
 
-`stadmin.ui.ncurses` (M10): read-only ncurses viewer over the snapshot;
-`python3 -m stadmin tui`. Pure layout logic unit-tested; pty smoke test
+`yaist.ui.ncurses` (M10): read-only ncurses viewer over the snapshot;
+`python3 -m yaist tui`. Pure layout logic unit-tested; pty smoke test
 included. 13/13 tests pass on the host.
 
 ## Known limitations

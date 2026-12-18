@@ -13,20 +13,20 @@
 ```bash
 cd /home/woxi/github/yast
 ./packaging/build-deb.sh 0.2.4
-sudo dpkg -i stadmin_0.2.4_all.deb
+sudo dpkg -i yaist_0.2.4_all.deb
 ```
 
 The package installs:
-- `/usr/bin/yast`, `/usr/bin/yast2`, `/usr/bin/stadmin` (symlinks)
-- `/usr/lib/stadmin/stadmin/` (Python source)
-- `/usr/share/applications/stadmin-yast.desktop` (Xfce menu entry)
-- `/etc/sudoers.d/99-stadmin` (narrow sudo rule for helper)
+- `/usr/bin/yast`, `/usr/bin/yast2`, `/usr/bin/yaist` (symlinks)
+- `/usr/lib/yaist/yaist/` (Python source)
+- `/usr/share/applications/yaist-yast.desktop` (Xfce menu entry)
+- `/etc/sudoers.d/99-yaist` (narrow sudo rule for helper)
 
 ### Verify Installation
 
 ```bash
-yast modules
-yast report
+yaist modules
+yaist report
 ```
 
 Expected output:
@@ -43,7 +43,7 @@ software         Software         Software Management
 ### Control Centre (Interactive)
 
 ```bash
-yast
+yaist
 ```
 
 Opens the NCurses control centre with categorized module navigation:
@@ -60,40 +60,40 @@ Use arrow keys to navigate, Enter to select, q/Esc to quit.
 ### Direct Module Invocation
 
 ```bash
-yast partitioner    # Expert Partitioner
-yast software       # Software management
-yast services       # Systemd services
-yast network        # Network configuration
-yast users          # Users & security
-yast bootloader     # Bootloader & kernel
-yast system         # System administration
-yast zfs            # ZFS storage
-yast btrfs          # Btrfs storage
-yast hardware       # Hardware information
-yast apps           # Virtualisation & containers
+yaist partitioner    # Expert Partitioner
+yaist software       # Software management
+yaist services       # Systemd services
+yaist network        # Network configuration
+yaist users          # Users & security
+yaist bootloader     # Bootloader & kernel
+yaist system         # System administration
+yaist zfs            # ZFS storage
+yaist btrfs          # Btrfs storage
+yaist hardware       # Hardware information
+yaist apps           # Virtualisation & containers
 ```
 
 ### Read-Only Commands
 
 ```bash
-yast report         # Plain-text inventory report
-yast json           # Machine-readable snapshot
-yast tui            # Read-only NCurses inventory viewer
-yast ops            # List all 234 allow-listed operations
-yast modules        # List available modules
+yaist report         # Plain-text inventory report
+yaist json           # Machine-readable snapshot
+yaist tui            # Read-only NCurses inventory viewer
+yaist ops            # List all 234 allow-listed operations
+yaist modules        # List available modules
 ```
 
 ### Operation Preview (No Execution)
 
 ```bash
-yast prepare <op> '<json-args>'
+yaist prepare <op> '<json-args>'
 ```
 
 Example:
 ```bash
-yast prepare apt_update '{}'
-yast prepare hostname_set '{"hostname":"new-hostname"}'
-yast prepare zpool_scrub '{"pool":"zpool-raidz2","action":"status"}'
+yaist prepare apt_update '{}'
+yaist prepare hostname_set '{"hostname":"new-hostname"}'
+yaist prepare zpool_scrub '{"pool":"zpool-raidz2","action":"status"}'
 ```
 
 Returns JSON with preview, description, warnings, and rollback hint.
@@ -101,15 +101,15 @@ Returns JSON with preview, description, warnings, and rollback hint.
 ### Operation Execution
 
 ```bash
-yast execute '<json-plan>'
+yaist execute '<json-plan>'
 ```
 
 Example:
 ```bash
-yast execute '{"root_check":"yes","confirm":"YES","plan":[{"op":"apt_update","args":{}}]}'
+yaist execute '{"root_check":"yes","confirm":"YES","plan":[{"op":"apt_update","args":{}}]}'
 ```
 
-Requires sudo access. The helper validates arguments, shows preview, asks for confirmation, executes, and logs to `/var/log/stadmin.log`.
+Requires sudo access. The helper validates arguments, shows preview, asks for confirmation, executes, and logs to `/var/log/yaist.log`.
 
 ---
 
@@ -118,7 +118,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 1. **Prepare:** Validate arguments, generate preview (no execution).
 2. **Preview:** Show commands, file edits, warnings, rollback hints.
 3. **Confirm:** User confirms with explicit "YES" (irreversible operations require double confirmation with typed "YES").
-4. **Execute:** Helper runs commands via sudo, applies file edits atomically with backups, creates ephemeral secret files (0600 mode), logs to `/var/log/stadmin.log`.
+4. **Execute:** Helper runs commands via sudo, applies file edits atomically with backups, creates ephemeral secret files (0600 mode), logs to `/var/log/yaist.log`.
 5. **Verify:** Optional post-execution verification.
 6. **Result:** Report success/failure and any verification errors.
 
@@ -129,16 +129,16 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 - **Allow-listed operations only:** 234 typed operations; no arbitrary shell commands.
 - **Validated arguments:** All inputs validated with regex patterns, length limits, and control-character checks.
 - **Sudo-only execution:** Helper requires root; narrow sudoers rule grants access only to the helper.
-- **Audit logging:** All operations logged to `/var/log/stadmin.log` with redacted arguments.
+- **Audit logging:** All operations logged to `/var/log/yaist.log` with redacted arguments.
 - **Secret handling:** Passwords/passphrases passed via stdin or temporary 0600 files; redacted in logs and previews.
-- **Atomic file edits:** Configuration files written atomically with timestamped backups in `/var/backups/stadmin/`.
-- **No NOPASSWD for arbitrary commands:** Sudoers rule grants access only to `/usr/bin/python3 /usr/lib/stadmin/stadmin/core/helper.py`.
+- **Atomic file edits:** Configuration files written atomically with timestamped backups in `/var/backups/yaist/`.
+- **No NOPASSWD for arbitrary commands:** Sudoers rule grants access only to `/usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py`.
 
 ---
 
 ## Module Details
 
-### Expert Partitioner (`yast partitioner`)
+### Expert Partitioner (`yaist partitioner`)
 
 **Inventory:**
 - Disks and partitions (lsblk)
@@ -157,7 +157,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED — UNTESTED (per storage safety directive)
 
-### ZFS (`yast zfs`)
+### ZFS (`yaist zfs`)
 
 **Inventory:**
 - Pools (zpool list)
@@ -173,7 +173,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED — UNTESTED (per storage safety directive)
 
-### Btrfs (`yast btrfs`)
+### Btrfs (`yaist btrfs`)
 
 **Inventory:**
 - Filesystems (btrfs filesystem show)
@@ -187,7 +187,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED — UNTESTED (per storage safety directive)
 
-### Software Management (`yast software`)
+### Software Management (`yaist software`)
 
 **Inventory:**
 - Installed/available packages (python-apt or dpkg -l)
@@ -203,7 +203,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Services (`yast services`)
+### Services (`yaist services`)
 
 **Inventory:**
 - Systemd services, timers, unit files
@@ -215,7 +215,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Network (`yast network`)
+### Network (`yaist network`)
 
 **Inventory:**
 - NetworkManager connections and devices
@@ -232,7 +232,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Users & Security (`yast users`)
+### Users & Security (`yaist users`)
 
 **Inventory:**
 - Users, groups
@@ -247,7 +247,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Bootloader (`yast bootloader`)
+### Bootloader (`yaist bootloader`)
 
 **Inventory:**
 - GRUB configuration
@@ -263,7 +263,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### System (`yast system`)
+### System (`yaist system`)
 
 **Inventory:**
 - Hostname, timezone, locale, sysctl, cron, logs, power, firmware
@@ -277,7 +277,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Hardware (`yast hardware`)
+### Hardware (`yaist hardware`)
 
 **Inventory:**
 - CPU, USB, PCI, sensors
@@ -290,7 +290,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Virtualisation (`yast apps`)
+### Virtualisation (`yaist apps`)
 
 **Inventory:**
 - libvirt/QEMU VMs
@@ -311,34 +311,34 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 ```bash
 # Verify helper exists
-ls -l /usr/lib/stadmin/stadmin/core/helper.py
+ls -l /usr/lib/yaist/yaist/core/helper.py
 
 # Verify sudoers rule
-cat /etc/sudoers.d/99-stadmin
+cat /etc/sudoers.d/99-yaist
 
 # Test helper
-sudo -n /usr/bin/python3 /usr/lib/stadmin/stadmin/core/helper.py --self-test
+sudo -n /usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py --self-test
 ```
 
 ### Permission Denied
 
 Ensure the sudoers rule is installed and the user is in the rule:
 ```bash
-cat /etc/sudoers.d/99-stadmin
-# Should show: <username> ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/stadmin/stadmin/core/helper.py
+cat /etc/sudoers.d/99-yaist
+# Should show: <username> ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py
 ```
 
 ### Module Not Found
 
 ```bash
-yast modules  # List available modules
+yaist modules  # List available modules
 ```
 
 ### Audit Log
 
-All operations are logged to `/var/log/stadmin.log`:
+All operations are logged to `/var/log/yaist.log`:
 ```bash
-sudo tail -f /var/log/stadmin.log
+sudo tail -f /var/log/yaist.log
 ```
 
 ---
@@ -346,16 +346,16 @@ sudo tail -f /var/log/stadmin.log
 ## Uninstallation
 
 ```bash
-sudo dpkg -r stadmin
+sudo dpkg -r yaist
 ```
 
 This removes:
-- `/usr/bin/yast`, `/usr/bin/yast2`, `/usr/bin/stadmin`
-- `/usr/lib/stadmin/`
-- `/usr/share/applications/stadmin-yast.desktop`
-- `/etc/sudoers.d/99-stadmin`
+- `/usr/bin/yast`, `/usr/bin/yast2`, `/usr/bin/yaist`
+- `/usr/lib/yaist/`
+- `/usr/share/applications/yaist-yast.desktop`
+- `/etc/sudoers.d/99-yaist`
 
-Backups in `/var/backups/stadmin/` are preserved.
+Backups in `/var/backups/yaist/` are preserved.
 
 ---
 
@@ -378,15 +378,15 @@ git log --oneline -10
 python3 -m unittest discover -s tests -v
 
 # Test control centre (pty smoke test)
-PYTHONPATH=src timeout 10 python3 -m stadmin
+PYTHONPATH=src timeout 10 python3 -m yaist
 ```
 
 ### Add New Operation
 
-1. Add operation to `src/stadmin/core/ops_*.py` using `@register("op_name")` decorator.
+1. Add operation to `src/yaist/core/ops_*.py` using `@register("op_name")` decorator.
 2. Validate arguments with `v_*` helpers from `util.py`.
 3. Return `Prepared` object with commands, file edits, warnings, rollback hint.
-4. Test with `yast prepare <op> '<args>'`.
+4. Test with `yaist prepare <op> '<args>'`.
 5. Update `docs/OPERATIONS.md`.
 
 ---
@@ -395,5 +395,5 @@ PYTHONPATH=src timeout 10 python3 -m stadmin
 
 - **Documentation:** `docs/OPERATIONS.md`, `ROADMAP.md`, `FEATURES.md`, `PROGRESS.md`
 - **Issue tracking:** Local git repository at `/home/woxi/github/yast`
-- **Audit log:** `/var/log/stadmin.log`
-- **Backups:** `/var/backups/stadmin/`
+- **Audit log:** `/var/log/yaist.log`
+- **Backups:** `/var/backups/yaist/`

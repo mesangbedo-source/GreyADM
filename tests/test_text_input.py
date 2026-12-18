@@ -20,7 +20,7 @@ import unittest
 SCRIPT = r"""
 import os, sys, curses
 sys.path.insert(0, os.environ["STADMIN_SRC"])
-from stadmin.modules.base import text_input
+from yaist.modules.base import text_input
 
 def main(s):
     r1 = text_input(s, "Prompt1:", False)

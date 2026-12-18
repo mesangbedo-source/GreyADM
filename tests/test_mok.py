@@ -9,8 +9,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from stadmin.modules import categories, get, load_all  # noqa: E402
-from stadmin.modules import mok  # noqa: E402
+from yaist.modules import categories, get, load_all  # noqa: E402
+from yaist.modules import mok  # noqa: E402
 
 ENROLLED_FIXTURE = """[key 1]
 SHA1 Fingerprint: 76:a0:92:06:58:00:bf:37:69:01:c3:72:cd:55:a9:0e:1f:de:d2:e0

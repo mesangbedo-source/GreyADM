@@ -1,4 +1,4 @@
-"""Regression tests for stadmin.core.util.run.
+"""Regression tests for yaist.core.util.run.
 
 Bug (2026-12): run() passed capture_output=True together with stdout=PIPE,
 which raises ValueError("stdout and stderr arguments may not be used with
@@ -15,7 +15,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from stadmin.core.util import run  # noqa: E402
+from yaist.core.util import run  # noqa: E402
 
 
 class UtilRunTest(unittest.TestCase):
@@ -37,7 +37,7 @@ class UtilRunTest(unittest.TestCase):
         self.assertEqual(rc, 3)
 
     def test_missing_binary_returns_127(self):
-        rc, out, err = run(["stadmin-no-such-binary-xyz"])
+        rc, out, err = run(["yaist-no-such-binary-xyz"])
         self.assertEqual(rc, 127)
         self.assertEqual(out, "")
         self.assertIn("binary not found", err)
@@ -64,7 +64,7 @@ class UtilRunTest(unittest.TestCase):
 
     def test_module_base_run_path(self):
         # Exact traceback path: modules/apps.py -> modules/base.py -> core/util.py
-        from stadmin.modules.base import run as mod_run
+        from yaist.modules.base import run as mod_run
         rc, out, _err = mod_run(["echo", "via-module"])
         self.assertEqual(rc, 0)
         self.assertEqual(out, "via-module\n")

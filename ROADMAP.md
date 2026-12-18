@@ -24,7 +24,7 @@
 - ✅ Hardware module (CPU, GPU, USB, PCI, sensors, disks)
 - ✅ Apps module (libvirt/QEMU VMs, Docker/Podman containers)
 - ✅ Local DEB package with Xfce menu entry and narrow sudoers rule
-- ✅ Installed on host: `yast`, `yast2`, `stadmin` commands operational
+- ✅ Installed on host: `yast`, `yast2`, `yaist` commands operational
 - ✅ Unit tests (13/13 pass), integration tests with real host discovery
 
 **Next priorities:**
@@ -41,8 +41,8 @@
 ## Architecture
 
 ```
-src/stadmin/
-  __main__.py              # CLI entry point (yast, yast2, stadmin)
+src/yaist/
+  __main__.py              # CLI entry point (yast, yast2, yaist)
   inventory.py             # snapshot orchestrator
   render.py                # plain-text report renderer
   core/
@@ -87,7 +87,7 @@ docs/
 2. **Typed operations, validated arguments:** 234 operations accept only validated typed arguments; no arbitrary shell commands.
 3. **Graceful degradation:** probes and modules degrade gracefully when tools/permissions are absent.
 4. **NCurses compatibility:** all UI components work in terminals without X, support SSH, terminal resizing.
-5. **Local installation:** `yast`, `yast2`, `stadmin` commands available immediately; Xfce menu entry launches NCurses centre in terminal.
+5. **Local installation:** `yast`, `yast2`, `yaist` commands available immediately; Xfce menu entry launches NCurses centre in terminal.
 6. **No destructive operations during development:** all storage testing is read-only; destructive features are implemented but require manual validation.
 
 ---
@@ -110,7 +110,7 @@ All destructive storage features are marked **IMPLEMENTED — UNTESTED — MANUA
 # Build and install
 cd /home/woxi/github/yast
 ./packaging/build-deb.sh 0.2.4
-sudo dpkg -i stadmin_0.2.4_all.deb
+sudo dpkg -i yaist_0.2.4_all.deb
 
 # Verify
 yast modules

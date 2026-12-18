@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from stadmin.core import ai  # noqa: E402
+from yaist.core import ai  # noqa: E402
 
 PROV = {"name": "t", "protocol": "openai-compatible",
         "base_url": "http://x:1/v1", "api_key": "", "model": "m"}
@@ -50,13 +50,13 @@ def _run(scripted_replies, max_rounds=5):
     with mock.patch.object(ai, "active_provider", return_value=PROV), \
          mock.patch.object(ai, "AUDIT_PATH",
                            os.path.join(os.path.expanduser("~"),
-                                        ".local", "state", "stadmin",
+                                        ".local", "state", "yaist",
                                         "test-audit-unused.log")), \
-         mock.patch("stadmin.core.execute.prepare_local", _fake_prepare), \
-         mock.patch("stadmin.core.execute.run_helper", _fake_helper), \
-         mock.patch("stadmin.modules.base.message_box"), \
-         mock.patch("stadmin.modules.base.confirm", return_value=True), \
-         mock.patch("stadmin.modules.base._double_confirm", return_value=True):
+         mock.patch("yaist.core.execute.prepare_local", _fake_prepare), \
+         mock.patch("yaist.core.execute.run_helper", _fake_helper), \
+         mock.patch("yaist.modules.base.message_box"), \
+         mock.patch("yaist.modules.base.confirm", return_value=True), \
+         mock.patch("yaist.modules.base._double_confirm", return_value=True):
         # count executions via run_helper calls
         solved, report = ai.run_ai_ok(
             _Stdscr(), _Ctx(), "objective", lambda: "state",
@@ -93,7 +93,7 @@ class AiOkLoopTest(unittest.TestCase):
 
     def test_no_provider_configured(self):
         with mock.patch.object(ai, "active_provider", return_value=None), \
-             mock.patch("stadmin.modules.base.message_box"):
+             mock.patch("yaist.modules.base.message_box"):
             solved, report = ai.run_ai_ok(_Stdscr(), _Ctx(), "obj",
                                           lambda: "state", ["apt_update"])
         self.assertFalse(solved)

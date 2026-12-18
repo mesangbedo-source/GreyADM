@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from stadmin.ui.ncurses import build_sections, SECTIONS  # noqa: E402
+from yaist.ui.ncurses import build_sections, SECTIONS  # noqa: E402
 
 
 SNAP = {
@@ -56,7 +56,7 @@ class PtySmokeTest(unittest.TestCase):
         pid, fd = pty.fork()
         if pid == 0:
             os.execvpe(sys.executable,
-                       [sys.executable, "-m", "stadmin", "tui"], env)
+                       [sys.executable, "-m", "yaist", "tui"], env)
             os._exit(127)
         import time
         time.sleep(2.0)  # let probes run and first screen paint
@@ -73,7 +73,7 @@ class PtySmokeTest(unittest.TestCase):
             buf += chunk
         os.waitpid(pid, 0)
         os.close(fd)
-        self.assertIn("stadmin", buf.decode("utf-8", "replace"))
+        self.assertIn("yaist", buf.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":

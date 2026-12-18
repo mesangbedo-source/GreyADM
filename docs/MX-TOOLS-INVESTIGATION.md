@@ -67,7 +67,7 @@ no MX repositories or packages were installed on this system.
 | MX Find Shares | mx-findshares | NOASSERTION (unclear) | smbclient scan commands | read-only scan concept | unclear license -> no code copying | Adopt idea only (documented) |
 | ISO Signature Verifier | verify-iso-sig | GPL-3.0 | gpg verify flow | hash+signature verification | none | Adopt idea (integrity module) |
 | MX User Manager | mx-user | Apache-2.0 | useradd/groupadd flows | none | Qt | Already implemented (users module + ops) |
-| Bash Config | mx-bashrc-config | GPL-3.0 | .bashrc alias editing | none | low value for STAdmin | Documented (not adopted) |
+| Bash Config | mx-bashrc-config | GPL-3.0 | .bashrc alias editing | none | low value for YaiST | Documented (not adopted) |
 | MX Tweak | mx-tweak | GPL-3.0 | desktop settings | none | desktop-specific | N/A (documented) |
 | MX Disk Manager | disk-manager / partition-info | NOASSERTION / GPL-3.0 | lsblk-based read-only info | none | - | Already implemented (storage probes); partition-info validates approach |
 | MX Cleanup | mx-cleanup | GPL-3.0 | read-only usage analysis | du scan, no deletion | deletion restricted | Adopt idea (diskusage module, read-only) |
@@ -78,8 +78,8 @@ no MX repositories or packages were installed on this system.
 
 ## Attribution & licensing
 
-STAdmin adopts ideas, command sequences and approaches from the MX Linux
-and antiX projects above. No MX source code is copied into the STAdmin
+YaiST adopts ideas, command sequences and approaches from the MX Linux
+and antiX projects above. No MX source code is copied into the YaiST
 tree; all implemented code is original. Repositories without a clear
 license (checkaptgpg, mx-findshares, disk-manager) informed ideas only.
 MX Linux, antiX and their contributors are credited via this document and

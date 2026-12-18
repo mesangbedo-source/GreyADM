@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-12-18
+
+### Changed
+
+- **Project naming unification: YaiST — Yet another Intelligent Setup
+  Tool.** Python package `stadmin` -> `yaist` (src/yaist), command
+  `yast`/`stadmin` -> `yaist`, config `~/.config/stadmin` ->
+  `~/.config/yaist` (with transparent read fallback to the old path and
+  DEB postinst migration), state dir `~/.local/state/stadmin` ->
+  `~/.local/state/yaist`, sudoers rule `99-yaist` (old `99-stadmin`
+  removed on upgrade), desktop entry `yaist.desktop` (Name: YaiST
+  System Administration), packages `yaist_0.4.0_all.deb`,
+  `yaist-0.4.0-1.fc45.noarch.rpm`/`.src.rpm`,
+  `YaiST-0.4.0-x86_64.AppImage`. The DEB declares
+  `Conflicts/Replaces: stadmin (<< 0.4.0)` for a clean takeover.
+- Historical STAdmin packages (0.2.x/0.3.x) moved to `legacy/`
+  (superseded; kept for history, not presented as current packages).
+
 ## [0.3.1] - 2026-12-18
 
 ### Added

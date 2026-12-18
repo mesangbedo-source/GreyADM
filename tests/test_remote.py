@@ -9,8 +9,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from stadmin.core import remote  # noqa: E402
-from stadmin.modules import base  # noqa: E402
+from yaist.core import remote  # noqa: E402
+from yaist.modules import base  # noqa: E402
 
 REAL_HOSTS_DIR = remote.HOSTS_DIR
 REAL_HOSTS_PATH = remote.HOSTS_PATH
@@ -19,6 +19,8 @@ REAL_HOSTS_PATH = remote.HOSTS_PATH
 def _isolate(td):
     remote.HOSTS_DIR = os.path.join(td, "cfg")
     remote.HOSTS_PATH = os.path.join(remote.HOSTS_DIR, "hosts.json")
+    remote.LEGACY_HOSTS_DIR = os.path.join(td, "legacy-cfg")
+    remote.LEGACY_HOSTS_PATH = os.path.join(remote.LEGACY_HOSTS_DIR, "hosts.json")
 
 
 def _restore():
@@ -101,7 +103,7 @@ class HostAwareRunTest(unittest.TestCase):
             captured["argv"] = argv
             return 0, "out", ""
 
-        import stadmin.core.util as util
+        import yaist.core.util as util
         real = util.run
         util.run = fake_run
         try:
@@ -123,7 +125,7 @@ class HostAwareRunTest(unittest.TestCase):
             captured["argv"] = argv
             return 0, "out", ""
 
-        import stadmin.core.util as util
+        import yaist.core.util as util
         real = util.run
         util.run = fake_run
         try:

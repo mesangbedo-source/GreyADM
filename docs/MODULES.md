@@ -16,7 +16,7 @@ developed, tested and replaced independently.
    feature absent => return `{"available": False, "reason": ...}`, never raise.
 4. **Timeouts.** All subprocess calls use a timeout (default 10 s) and capture
    stderr for diagnostics.
-5. **No cross-probe imports.** Probes import only `stadmin.probes.base`.
+5. **No cross-probe imports.** Probes import only `yaist.probes.base`.
 6. **Per-module tests.** `tests/test_<name>.py` exercises one probe against the
    live host plus synthetic-input unit tests where parsing is involved.
 
@@ -35,7 +35,7 @@ developed, tested and replaced independently.
 | `probes/zfs.py` | `{zfs_available: bool, pools: [...], datasets: [...]}` | done |
 | `inventory.py` | merged snapshot dict + dataclasses | done |
 | `render.py` | text report | done |
-| `ui/ncurses` | interactive view over snapshot | done (M10, `python3 -m stadmin tui`) |
+| `ui/ncurses` | interactive view over snapshot | done (M10, `python3 -m yaist tui`) |
 | privileged executor | typed plan -> allow-listed commands | planned, out of milestone 1 |
 
 ## Future module boundaries (context-window sized)
