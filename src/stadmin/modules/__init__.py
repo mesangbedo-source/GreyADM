@@ -11,6 +11,10 @@ from __future__ import annotations
 MODULES: list[dict] = []
 _CATEGORIES: list[str] = []
 
+# Canonical control-centre category order, independent of module import order.
+_CATEGORY_ORDER = ["Storage", "Software", "System", "Network", "Security",
+                   "Hardware", "Virtualisation"]
+
 
 def register_module(key: str, category: str, title: str, description: str,
                     run_fn) -> None:
@@ -21,7 +25,9 @@ def register_module(key: str, category: str, title: str, description: str,
 
 
 def categories() -> list[str]:
-    return list(_CATEGORIES)
+    known = [c for c in _CATEGORY_ORDER if c in _CATEGORIES]
+    rest = [c for c in _CATEGORIES if c not in _CATEGORY_ORDER]
+    return known + rest
 
 
 def get(key: str):

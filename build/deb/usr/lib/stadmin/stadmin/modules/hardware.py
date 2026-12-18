@@ -1,10 +1,28 @@
-"""Hardware and GPU information module."""
+"""Hardware and GPU information module.
+
+Interactive monitors (nvtop, htop, iotop) are integrated as native
+executables: the ncurses screen is suspended with curses.endwin(), the
+tool runs directly on the terminal, and curses is restored afterwards.
+"""
 from __future__ import annotations
+
+import shutil
 
 from stadmin.modules import register_module
 from stadmin.modules.base import (
-    ModuleContext, list_view, menu, message_box, run, search_menu, text_input,
+    ModuleContext, have, list_view, menu, message_box, run, search_menu,
+    text_input,
 )
+
+MENU_ITEMS = [
+    ("Hardware Information", "CPU, USB, PCI, sensors"),
+    ("GPU Information", "nvidia-smi"),
+    ("GPU Monitor", "nvtop"),
+    ("CPU and Memory Monitor", "htop"),
+    ("Disk I/O Monitor", "iotop"),
+    ("Disks", "Block device list"),
+    ("Back", ""),
+]
 
 
 def _hardware_info(ctx: ModuleContext) -> None:
@@ -40,6 +58,50 @@ def _gpu_info(ctx: ModuleContext) -> None:
         message_box(ctx.stdscr, "GPU monitor", out.splitlines() or [err], colors_ok)
 
 
+def _run_monitor(ctx: ModuleContext, binary: str, title: str,
+                 needs_root: bool = False) -> None:
+    """Run an interactive monitor (nvtop/htop/iotop) on the terminal.
+
+    Suspends the ncurses screen, lets the tool own the terminal, then
+    restores curses. Missing binaries and missing root privileges are
+    reported with an informative message instead of crashing.
+    """
+    import curses
+    import os
+    import subprocess
+    colors_ok = ctx._colors
+    if not have(binary):
+        message_box(ctx.stdscr, title,
+                    [f"{binary} is not installed.",
+                     f"Install it with your package manager (e.g. apt install {binary}),",
+                     "then reopen this menu."], colors_ok)
+        return
+    argv = [binary]
+    if needs_root and os.geteuid() != 0:
+        path = shutil.which(binary) or binary
+        rc0, _, _err0 = run(["sudo", "-n", path, "--version"])
+        if rc0 != 0:
+            message_box(ctx.stdscr, title,
+                        [f"{title} requires root privileges.",
+                         "Start STAdmin with sudo, or ask an administrator to add a",
+                         "sudoers rule for this tool."], colors_ok)
+            return
+        argv = ["sudo", "-n", path]
+    curses.endwin()
+    try:
+        # inherits stdin/stdout/stderr: the tool is fully interactive
+        rc = subprocess.run(argv).returncode
+    except KeyboardInterrupt:
+        rc = 130
+    except OSError as e:
+        curses.doupdate()
+        message_box(ctx.stdscr, title, [f"ERROR: could not run {title}: {e}"],
+                    colors_ok)
+        return
+    curses.doupdate()
+    curses.flushinp()
+
+
 def _disks_info(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
     d = ctx.snapshot.get("probes", {}).get("disks", {})
@@ -57,19 +119,23 @@ def _disks_info(ctx: ModuleContext) -> None:
 def run_hardware(ctx: ModuleContext) -> None:
     import curses
     colors_ok = ctx._colors
+    idx = 0
     while True:
-        items = [("Hardware information", "CPU, USB, PCI, sensors"),
-                 ("GPU", "nvidia-smi"),
-                 ("Disks", "Block device list"),
-                 ("Back", "")]
-        idx = menu(ctx.stdscr, "Hardware", items, colors_ok)
-        if idx in (-1, len(items) - 1):
+        # start=idx keeps the selected entry after a monitor exits
+        idx = menu(ctx.stdscr, "Hardware", MENU_ITEMS, colors_ok, start=idx)
+        if idx in (-1, len(MENU_ITEMS) - 1):
             return
         if idx == 0:
             _hardware_info(ctx)
         elif idx == 1:
             _gpu_info(ctx)
         elif idx == 2:
+            _run_monitor(ctx, "nvtop", "NVTOP")
+        elif idx == 3:
+            _run_monitor(ctx, "htop", "HTOP")
+        elif idx == 4:
+            _run_monitor(ctx, "iotop", "IOTOP", needs_root=True)
+        elif idx == 5:
             _disks_info(ctx)
 
 

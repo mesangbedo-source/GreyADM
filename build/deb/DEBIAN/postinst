@@ -1,8 +1,9 @@
 #!/bin/bash
 set -e
 cat > /etc/sudoers.d/99-stadmin <<EOF
-# stadmin: narrow sudo rule for the stadmin helper only
+# stadmin: narrow sudo rules for the helper and the iotop monitor
 woxi ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/stadmin/stadmin/core/helper.py
+woxi ALL=(root) NOPASSWD: /usr/sbin/iotop
 EOF
 chmod 0440 /etc/sudoers.d/99-stadmin
 visudo -cf /etc/sudoers.d/99-stadmin || true

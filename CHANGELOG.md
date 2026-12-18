@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.7] - 2026-12-18
+
+### Added
+
+- **Hardware module: interactive monitors.** New menu entries GPU Monitor
+  (nvtop), CPU and Memory Monitor (htop) and Disk I/O Monitor (iotop)
+  run the native executables: the ncurses screen is suspended with
+  `curses.endwin()`, the tool gets the terminal directly, curses is
+  restored on exit and the Hardware menu reopens with the selection
+  preserved. Missing binaries and missing root privileges (iotop, via a
+  narrow `sudo -n` sudoers rule added by the package) show informative
+  messages instead of crashing. Existing Hardware Information, GPU
+  Information (nvidia-smi) and Disks entries unchanged.
+- **tests:** tests/test_hardware.py (menu order, registration).
+
 ## [0.2.6] - 2026-12-18
 
 ### Changed
