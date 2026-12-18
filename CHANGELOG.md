@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.1] - 2026-12-18
+
+### Added
+
+- **Secure Boot and MOK module** (Security category): native mokutil
+  backend — Secure Boot status, enrolled/pending MOK listings, confirmed
+  enrollment request (`mokutil --import` with the native password prompt
+  on the terminal, ncurses suspended, passwords never captured or
+  logged), post-reboot verification (`mokutil --test-key`). UEFI/mokutil
+  absence handled gracefully; enrollment is conventional OK only (AI OK
+  never authorizes it); no delete/reset/revoke/reboot actions exposed.
+- **Packaging** (docs/PACKAGING.md): AppImage (bundled CPython 3.12
+  runtime, manual appimagetool toolchain via mirrors), Fedora 45 RPM
+  (noarch, via rootless podman; packaging/rpm/stadmin.spec) + SRPM, DEB
+  via existing build-deb.sh; SHA256SUMS for all artifacts. Isolated
+  install/startup/removal tests: Fedora 45 (dnf, python3 dependency
+  resolution) passed; Debian/Ubuntu container images via mirror.gcr.io
+  (docker.io unreachable from this network).
+
+### Notes
+
+- RPM `License: LicenseRef-Project-License-Undeclared` (the repository
+  has no LICENSE file; none is claimed on the project's behalf).
+- Unsigned RPMs install with `--nosignature`/dnf local warning (no GPG
+  signing key configured for these artifacts).
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
