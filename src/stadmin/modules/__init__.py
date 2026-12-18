@@ -13,7 +13,7 @@ _CATEGORIES: list[str] = []
 
 # Canonical control-centre category order, independent of module import order.
 _CATEGORY_ORDER = ["Storage", "Software", "System", "Network", "Security",
-                   "Hardware", "Virtualisation"]
+                   "Hardware", "Virtualisation", "Artificial Intelligence"]
 
 
 def register_module(key: str, category: str, title: str, description: str,
@@ -42,4 +42,5 @@ def load_all() -> None:
     from stadmin.modules import (  # noqa: F401
         partitioner, software, services, network, users, bootloader,
         system, storage_zfs, storage_btrfs, hardware, apps,
+        ai_updates, ai_kernel, ai_deps, ai_config,
     )

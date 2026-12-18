@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.8] - 2026-12-18
+
+### Fixed
+
+- **bootloader crash:** text_input called the nonexistent module-level
+  `curses.move()`; now uses `stdscr.move()`. Entering a kernel parameter
+  (GRUB module) no longer crashes. All text_input callers benefit.
+- **menu label/description overlap:** _item_row computes the description
+  offset from the actual label length.
+
+### Added
+
+- **Artificial Intelligence category** with four modules: Software Updates
+  (APT/Flatpak/AppImage), Kernel Management, Dependency Resolution, AI
+  Configuration.
+- **core/ai.py:** OpenAI-compatible LLM client (endpoint/model/credential
+  from ~/.config/stadmin/ai.json, mode 0600, nothing hardcoded; model
+  discovery + connection test), allow-listed ops extraction from LLM
+  replies (the LLM never receives a shell), context gathering and a
+  JSONL audit trail. AI-assisted operations execute only through the
+  existing prepare/confirm/helper backend after explicit approval;
+  destructive removals are never executed automatically.
+- **Kernel Management workflow:** kernel discovery, runtime fetch of the
+  latest official releases from kernel.org (no hardcoded version),
+  download/extract, user-supplied patches with mandatory documented
+  purpose, baseline config + olddefconfig, build-dependency check via
+  approved apt ops, logged long build (curses suspended), installation of
+  built debs alongside existing kernels via dpkg_install_local +
+  initramfs_update (default GRUB entry/timeout untouched, no auto-reboot),
+  Secure Boot/signing status, storage/net/GPU driver option comparison,
+  logs & rollback instructions.
+- **tests:** test_text_input.py (pty: insert/delete/accept/cancel at the
+  crash site), test_ai.py (config round-trip + 0600, ops allow-list
+  extraction, releases parsing, registration).
+
 ## [0.2.7] - 2026-12-18
 
 ### Added

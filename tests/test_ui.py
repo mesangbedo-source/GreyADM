@@ -39,7 +39,7 @@ class CategoriesTest(unittest.TestCase):
         load_all()
         self.assertEqual(categories(),
                          ["Storage", "Software", "System", "Network", "Security",
-                          "Hardware", "Virtualisation"])
+                          "Hardware", "Virtualisation", "Artificial Intelligence"])
 
 
 class PaneLayoutTest(unittest.TestCase):

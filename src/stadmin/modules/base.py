@@ -153,11 +153,12 @@ def _item_row(stdscr, y: int, x: int, width: int, label: str, desc: str,
         stdscr.addnstr(y, x - 1, " " * (width + 1), width + 1,
                        attr_color(stdscr, colors_ok, 6, True))
     base = attr_color(stdscr, colors_ok, 6 if sel else 5, sel)
-    stdscr.addnstr(y, x, f"{'>' if sel else ' '} {label}"[:width - 2], width - 2, base)
+    lab = f"{'>' if sel else ' '} {label}"
+    stdscr.addnstr(y, x, lab[:width - 2], width - 2, base)
     if desc:
-        dx = x + 26
+        dx = min(x + len(lab) + 2, x + width - 10)
         dattr = base if sel else (attr_color(stdscr, colors_ok, 5) | curses.A_DIM)
-        stdscr.addnstr(y, dx, desc, max(0, width + x - dx - 1), dattr)
+        stdscr.addnstr(y, dx, desc, max(0, x + width - dx - 1), dattr)
 
 
 def menu(stdscr, title: str, items: list[tuple[str, str]], colors_ok: bool = True,
@@ -314,7 +315,7 @@ def text_input(stdscr, prompt: str, secret: bool = False, default: str = "",
         stdscr.addnstr(2, 2, shown[:w - 4], w - 4, attr_color(stdscr, colors_ok, 5, True))
         curses.curs_set(1)
         try:
-            curses.move(2, 2 + min(len(shown), w - 4))
+            stdscr.move(2, 2 + min(len(shown), w - 4))
         except curses.error:
             pass
         draw_keyhints(stdscr, [("Enter", "ok"), ("Esc", "cancel")], colors_ok)
