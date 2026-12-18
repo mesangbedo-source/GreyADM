@@ -3,6 +3,7 @@ holds, repository management, and Flatpak."""
 from __future__ import annotations
 
 import json
+import os
 import re
 
 from stadmin.modules import register_module
@@ -85,6 +86,128 @@ def _repo_list(ctx: ModuleContext) -> list[dict]:
     return repos
 
 
+# ------------------------------------------------- package profile (MX uip idea)
+
+PROFILE_CHUNK = 100  # ops validation limit is 200 packages per operation
+
+
+def export_profile_lines(names: list[str], host: str = "") -> str:
+    import time
+    header = [f"# STAdmin package profile",
+              f"# host: {host or '(local)'}",
+              f"# date: {time.strftime('%Y-%m-%d %H:%M:%S')}",
+              "# format: one package name per line; '#' comments ignored"]
+    return "\n".join(header + sorted(names)) + "\n"
+
+
+def parse_profile(text: str) -> list[str]:
+    names = []
+    for ln in text.splitlines():
+        ln = ln.strip()
+        if ln and not ln.startswith("#"):
+            names.append(ln)
+    return names
+
+
+def chunk_packages(names: list[str], size: int = PROFILE_CHUNK) -> list[list[str]]:
+    return [names[i:i + size] for i in range(0, len(names), size)]
+
+
+def codec_packages(distro_id: str, id_like: str = "") -> list[str]:
+    """Codec package set; Mint/Ubuntu and Debian differ (portability)."""
+    base = ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good",
+            "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly",
+            "ffmpeg", "libavcodec-extra"]
+    did = f"{distro_id} {id_like}".lower()
+    if "mint" in did or "ubuntu" in did:
+        return ["ubuntu-restricted-extras"] + base
+    return base
+
+
+def _profile_flow(ctx: ModuleContext) -> None:
+    colors_ok = ctx._colors
+    items = [("Export profile", "apt-mark showmanual -> file"),
+             ("Import & reinstall (OK)", "approved apt_install chunks"),
+             ("Import & reinstall (AI OK)", "iterative AI execution"),
+             ("Back", "")]
+    idx = menu(ctx.stdscr, "Package profile", items, colors_ok)
+    if idx in (-1, 3):
+        return
+    if idx == 0:
+        rc, out, err = run(["apt-mark", "showmanual"])
+        if rc != 0:
+            message_box(ctx.stdscr, "Export profile",
+                        [f"apt-mark failed: {err or out}"], colors_ok)
+            return
+        names = [n for n in out.split() if n]
+        from stadmin.modules.base import host_label
+        default = f"~/stadmin-package-profile.txt"
+        path = text_input(ctx.stdscr, "Export to:", False, default, colors_ok)
+        if not path:
+            return
+        path = os.path.expanduser(path.strip())
+        try:
+            with open(path, "w") as f:
+                f.write(export_profile_lines(names, host_label()))
+            message_box(ctx.stdscr, "Export profile",
+                        [f"OK: {len(names)} packages written to {path}"],
+                        colors_ok)
+        except OSError as e:
+            message_box(ctx.stdscr, "Export profile", [f"ERROR: {e}"], colors_ok)
+    else:
+        path = text_input(ctx.stdscr, "Profile file to import:", False, "",
+                          colors_ok)
+        if not path:
+            return
+        path = os.path.expanduser(path.strip())
+        try:
+            names = parse_profile(open(path, errors="replace").read())
+        except OSError as e:
+            message_box(ctx.stdscr, "Import profile", [f"ERROR: {e}"], colors_ok)
+            return
+        if not names:
+            message_box(ctx.stdscr, "Import profile", ["profile is empty"],
+                        colors_ok)
+            return
+        chunks = chunk_packages(names)
+        if idx == 1:
+            for i, chunk in enumerate(chunks):
+                if not confirm(ctx.stdscr,
+                               f"Install chunk {i + 1}/{len(chunks)} "
+                               f"({len(chunk)} packages)?", colors_ok):
+                    break
+                run_operation(ctx.stdscr, ctx, "apt_install",
+                              {"packages": ",".join(chunk)}, colors_ok)
+        else:
+            from stadmin.core import ai
+            context = "\n".join(names[:500])
+            ai.run_ai_ok(ctx.stdscr, ctx,
+                         "Reinstall the packages listed in this profile via "
+                         "apt_install operations (chunk <= 100 packages).",
+                         lambda: context, ["apt_install"],
+                         target_label=host_label())
+
+
+def _codecs(ctx: ModuleContext) -> None:
+    colors_ok = ctx._colors
+    rc, osr, _ = run(["sh", "-c", "cat /etc/os-release 2>/dev/null"])
+    distro_id, id_like = "", ""
+    for ln in (osr or "").splitlines():
+        if ln.startswith("ID="):
+            distro_id = ln.split("=", 1)[1].strip('"')
+        elif ln.startswith("ID_LIKE="):
+            id_like = ln.split("=", 1)[1].strip('"')
+    pkgs = codec_packages(distro_id, id_like)
+    message_box(ctx.stdscr, "Multimedia codecs",
+                [f"distribution: {distro_id or '?' } (like: {id_like or '-'})",
+                 "proposed packages:", ", ".join(pkgs),
+                 "", "Installation happens on the local STAdmin host via "
+                 "the approved ops backend."], colors_ok)
+    if confirm(ctx.stdscr, "Install codec packages now?", colors_ok):
+        run_operation(ctx.stdscr, ctx, "apt_install",
+                      {"packages": ",".join(pkgs)}, colors_ok)
+
+
 def run_software(ctx: ModuleContext) -> None:
     import curses
     colors_ok = ctx._colors
@@ -98,10 +221,18 @@ def run_software(ctx: ModuleContext) -> None:
                  ("Upgrade packages", "apt-get upgrade"),
                  ("Clean cache", "apt-get clean/autoclean"),
                  ("Flatpak", "Flatpak application management"),
+                 ("Package profile", "Export/import user-installed list"),
+                 ("Multimedia codecs", "Install codec packages (approved)"),
                  ("Back", "")]
         idx = menu(ctx.stdscr, "Software Management", items, colors_ok)
         if idx in (-1, len(items) - 1):
             return
+        if idx == 9:
+            _profile_flow(ctx)
+            continue
+        if idx == 10:
+            _codecs(ctx)
+            continue
         if idx in (0, 1, 2):
             mode = ["installed", "available", "all"][idx]
             cols, rows = _packages(ctx, mode)

@@ -43,4 +43,5 @@ def load_all() -> None:
         partitioner, software, services, network, users, bootloader,
         system, storage_zfs, storage_btrfs, hardware, apps,
         ai_updates, ai_kernel, ai_deps, ai_config,
+        sysinfo, integrity, diskusage, rescuescan,
     )

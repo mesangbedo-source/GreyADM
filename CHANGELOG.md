@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- **MX Linux / antiX tools investigation** (Phase 1-3): 36 repositories
+  cloned into ref/mxlinux/ (gitignored, investigation only); full source
+  adoption matrix + inventory + attribution in
+  docs/MX-TOOLS-INVESTIGATION.md. No MX code copied; ideas/commands
+  adapted only.
+- **Quick System Info module** (sysinfo): inxi-based report with
+  read-only fallback, services/logs/storage views, AI diagnostics via
+  the shared run_ai_ok mechanism (credentials never collected).
+- **Software Integrity module** (integrity): file hash verification
+  (ISO/tarball/AppImage/package vs sibling checksum files), GPG
+  signature verification, read-only APT repository release-signature
+  verification (checkaptgpg-inspired).
+- **Disk Usage Analysis module** (diskusage): strictly read-only du/df
+  analysis + AI explanation (mx-cleanup-inspired; deletion excluded).
+- **Rescue Scan module** (rescuescan): read-only detection of Linux
+  installations via findmnt + os-release (chroot-rescue-inspired; no
+  chroot/mount operations).
+- **Software module**: package profile export/import (MX user-installed-
+  packages-inspired; apt-mark showmanual, chunked apt_install, OK and
+  AI OK modes) and distro-aware multimedia codec installation (approved
+  apt op).
+- **tests:** test_mx_adoption.py (74 total).
+
 ## [0.2.9] - 2026-12-18
 
 ### Added
