@@ -1,8 +1,9 @@
 """AI-assisted Software Updates: APT, Flatpak and AppImage.
 
-Discovery is read-only; anything mutating goes through the allow-listed
-ops backend with explicit user approval. The LLM investigates problems and
-proposes operations; it never receives a shell.
+Discovery is read-only. Conventional OK executes LLM-proposed allow-listed
+operations through the existing backend with per-op approval; AI OK runs
+the iterative investigate/propose/execute/verify loop. The LLM never
+receives a shell.
 """
 from __future__ import annotations
 
@@ -12,7 +13,8 @@ import os
 from stadmin.core import ai
 from stadmin.modules import register_module
 from stadmin.modules.base import (
-    ModuleContext, have, menu, message_box, run_operation, search_menu,
+    ModuleContext, have, host_label, menu, message_box, run_operation,
+    search_menu,
 )
 
 APPIMAGE_DIRS = ["~/AppImage", "~/.local/bin", "/opt", "/usr/local/bin"]
@@ -20,37 +22,51 @@ APT_OPS = ["apt_update", "apt_upgrade", "apt_install", "apt_repair",
            "dpkg_configure", "apt_hold", "apt_unhold"]
 
 
-def _ask(ctx: ModuleContext, cfg: dict, context: str, question: str,
+def _provider_or_message(ctx: ModuleContext, title: str):
+    prov = ai.active_provider()
+    if not prov or not prov.get("base_url"):
+        message_box(ctx.stdscr, title,
+                    ["No LLM provider configured.",
+                     "Open Artificial Intelligence > AI Configuration first."],
+                    ctx._colors)
+        return None
+    return prov
+
+
+def _ask(ctx: ModuleContext, prov: dict, context: str, question: str,
          title: str = "AI analysis") -> None:
     messages = [
         {"role": "system", "content": ai.ops_prompt(
             APT_OPS + ["flatpak_update", "flatpak_repair"]) +
             " Explain findings in plain text when asked to investigate; "
             "only emit the ops JSON when asked for a plan."},
-        {"role": "user", "content": f"System information:\n{context}\n\n{question}"},
+        {"role": "user", "content":
+         f"Target machine: {host_label()}\nSystem information:\n{context}\n\n{question}"},
     ]
     try:
-        reply = ai.chat(cfg, messages)
+        reply = ai.chat(prov, messages)
     except Exception as e:  # noqa: BLE001
         message_box(ctx.stdscr, title, [f"ERROR: {e}"], ctx._colors)
         return
-    ai.audit(title, f"question={question[:200]}")
+    ai.audit(title, f"target={host_label()} question={question[:200]}")
     message_box(ctx.stdscr, title, reply.splitlines() or ["(empty reply)"],
                 ctx._colors)
 
 
-def _plan_and_apply(ctx: ModuleContext, cfg: dict, context: str,
+def _plan_and_apply(ctx: ModuleContext, prov: dict, context: str,
                     question: str, allowed: list[str]) -> None:
+    """Conventional OK: LLM proposes, user approves each op, backend executes."""
     colors_ok = ctx._colors
     messages = [
         {"role": "system", "content": ai.ops_prompt(allowed) +
          " Propose the minimal set of operations. Emit ONLY json in a "
          "```json block: {\"ops\": [{\"op\": \"...\", \"args\": {...}}]}. "
          "Never propose removing packages unless explicitly asked."},
-        {"role": "user", "content": f"System information:\n{context}\n\n{question}"},
+        {"role": "user", "content":
+         f"Target machine: {host_label()}\nSystem information:\n{context}\n\n{question}"},
     ]
     try:
-        reply = ai.chat(cfg, messages, timeout=180)
+        reply = ai.chat(prov, messages, timeout=180)
     except Exception as e:  # noqa: BLE001
         message_box(ctx.stdscr, "AI plan", [f"ERROR: {e}"], colors_ok)
         return
@@ -63,7 +79,7 @@ def _plan_and_apply(ctx: ModuleContext, cfg: dict, context: str,
         message_box(ctx.stdscr, "AI plan",
                     ["no valid operations proposed; nothing executed"], colors_ok)
         return
-    ai.audit("plan", f"proposed={[o['op'] for o in ops]}")
+    ai.audit("plan", f"target={host_label()} proposed={[o['op'] for o in ops]}")
     for o in ops:
         run_operation(ctx.stdscr, ctx, o["op"], o["args"], colors_ok)
         ai.audit("executed", f"{o['op']} {o['args']}")
@@ -83,35 +99,40 @@ def _apt_context() -> str:
 
 def _apt_flow(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
-    cfg = ai.load_config()
-    if not cfg.get("base_url"):
-        message_box(ctx.stdscr, "APT updates",
-                    ["No LLM endpoint configured.",
-                     "Open Artificial Intelligence > AI Configuration first."],
-                    colors_ok)
-        return
-    context = _apt_context()
     while True:
         items = [("Summarize pending updates", "read-only"),
                  ("Investigate with AI", "explain problems"),
-                 ("Plan & apply updates (AI)", "approved ops only"),
+                 ("Plan & execute (OK)", "approved ops, conventional backend"),
+                 ("AI OK", "iterative AI investigation + execution"),
                  ("Back", "")]
         idx = menu(ctx.stdscr, "APT updates", items, colors_ok)
         if idx in (-1, len(items) - 1):
             return
         if idx == 0:
-            message_box(ctx.stdscr, "APT state", context.splitlines(), colors_ok)
-        elif idx == 1:
-            _ask(ctx, cfg, context,
-                 "Investigate the package state: summarize pending updates, "
-                 "held packages and any broken dependencies.")
-        elif idx == 2:
-            _plan_and_apply(ctx, cfg, context,
-                            "Plan the update/repair operations for this system.",
-                            APT_OPS)
-            # verify resulting state
-            message_box(ctx.stdscr, "Verification", _apt_context().splitlines(),
+            message_box(ctx.stdscr, "APT state", _apt_context().splitlines(),
                         colors_ok)
+        elif idx == 1:
+            prov = _provider_or_message(ctx, "APT updates")
+            if prov:
+                _ask(ctx, prov, _apt_context(),
+                     "Investigate the package state: summarize pending "
+                     "updates, held packages and any broken dependencies.")
+        elif idx == 2:
+            prov = _provider_or_message(ctx, "APT updates")
+            if prov:
+                _plan_and_apply(ctx, prov, _apt_context(),
+                                "Plan the update/repair operations for this "
+                                "system.", APT_OPS)
+                message_box(ctx.stdscr, "Verification",
+                            _apt_context().splitlines(), colors_ok)
+        elif idx == 3:
+            prov = _provider_or_message(ctx, "APT updates")
+            if prov:
+                ai.run_ai_ok(ctx.stdscr, ctx,
+                             "Update the system packages and repair any "
+                             "broken dependencies; verify the final package "
+                             "state.", _apt_context, APT_OPS,
+                             target_label=host_label())
 
 
 # ---------------------------------------------------------------- Flatpak
@@ -128,16 +149,12 @@ def _flatpak_context() -> str:
 
 def _flatpak_flow(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
-    cfg = ai.load_config()
-    if not cfg.get("base_url"):
-        message_box(ctx.stdscr, "Flatpak", ["No LLM endpoint configured."],
-                    colors_ok)
-        return
     context = _flatpak_context()
     while True:
         items = [("Show installed apps/runtimes", "read-only"),
                  ("Investigate with AI", "dependency/runtime problems"),
-                 ("Update all (approved)", "flatpak_update op"),
+                 ("Update all (OK)", "flatpak_update op"),
+                 ("AI OK", "iterative AI investigation + execution"),
                  ("Back", "")]
         idx = menu(ctx.stdscr, "Flatpak updates", items, colors_ok)
         if idx in (-1, len(items) - 1):
@@ -145,12 +162,22 @@ def _flatpak_flow(ctx: ModuleContext) -> None:
         if idx == 0:
             message_box(ctx.stdscr, "Flatpak", context.splitlines(), colors_ok)
         elif idx == 1:
-            _ask(ctx, cfg, context,
-                 "Investigate Flatpak dependency or runtime problems and "
-                 "summarize what needs updating.")
+            prov = _provider_or_message(ctx, "Flatpak")
+            if prov:
+                _ask(ctx, prov, context,
+                     "Investigate Flatpak dependency or runtime problems and "
+                     "summarize what needs updating.")
         elif idx == 2:
             run_operation(ctx.stdscr, ctx, "flatpak_update", {}, colors_ok)
-            ai.audit("executed", "flatpak_update {}")
+            ai.audit("executed", f"target={host_label()} flatpak_update {{}}")
+        elif idx == 3:
+            prov = _provider_or_message(ctx, "Flatpak")
+            if prov:
+                ai.run_ai_ok(ctx.stdscr, ctx,
+                             "Update Flatpak apps/runtimes and resolve any "
+                             "runtime problems.", _flatpak_context,
+                             ["flatpak_update", "flatpak_repair",
+                              "flatpak_install"], target_label=host_label())
 
 
 # ---------------------------------------------------------------- AppImage
@@ -172,7 +199,6 @@ def _appimage_scan() -> list[list[str]]:
 
 def _appimage_flow(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
-    cfg = ai.load_config()
     rows = _appimage_scan()
     if not rows:
         message_box(ctx.stdscr, "AppImage",
@@ -187,12 +213,14 @@ def _appimage_flow(ctx: ModuleContext) -> None:
     items = [("Investigate with AI", ""), ("Update via zsync", "keeps .prev backup"),
              ("Back", "")]
     idx = menu(ctx.stdscr, f"AppImage {row[0]}", items, colors_ok)
-    if idx == 0 and cfg.get("base_url"):
-        context = ai.gather({"appimage": ["ls", "-la", os.path.dirname(row[1])],
-                             "update info": ["cat", row[1] + ".zsync"]}) \
-            if os.path.exists(row[1] + ".zsync") else \
-            ai.gather({"appimage": ["ls", "-la", os.path.dirname(row[1])]})
-        _ask(ctx, cfg, context,
+    if idx == 0:
+        prov = _provider_or_message(ctx, "AppImage")
+        if not prov:
+            return
+        context = ai.gather({"appimage": ["ls", "-la", os.path.dirname(row[1])]})
+        if os.path.exists(row[1] + ".zsync"):
+            context += "\n\n" + ai.gather({"update info": ["cat", row[1] + ".zsync"]})
+        _ask(ctx, prov, context,
              f"Investigate compatibility/dependency problems for {row[1]} and "
              "establish whether an update source exists. Do not invent one.")
     elif idx == 1:

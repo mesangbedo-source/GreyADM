@@ -62,7 +62,9 @@ cat > "$BUILD/DEBIAN/postinst" <<POSTINST
 set -e
 cat > /etc/sudoers.d/99-stadmin <<EOF
 # stadmin: narrow sudo rules for the helper and the iotop monitor
-$USER_NAME ALL=(root) NOPASSWD: /usr/bin/python3 $HELPER_PATH
+# NOTE: a sudoers command spec without arguments only matches argument-less
+# invocations, so the helper rule must allow arguments explicitly.
+$USER_NAME ALL=(root) NOPASSWD: /usr/bin/python3 $HELPER_PATH *
 $USER_NAME ALL=(root) NOPASSWD: /usr/sbin/iotop
 EOF
 chmod 0440 /etc/sudoers.d/99-stadmin

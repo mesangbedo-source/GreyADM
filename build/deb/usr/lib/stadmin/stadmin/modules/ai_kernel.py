@@ -23,8 +23,8 @@ from stadmin.core import ai
 from stadmin.core.util import run
 from stadmin.modules import register_module
 from stadmin.modules.base import (
-    ModuleContext, have, menu, message_box, run_operation, search_menu,
-    text_input,
+    ModuleContext, have, host_label, menu, message_box, run_operation,
+    search_menu, text_input,
 )
 
 WORKDIR = os.path.expanduser("~/kernel-work")
@@ -267,6 +267,46 @@ def _build(ctx: ModuleContext) -> None:
                  "", "built packages: " + (", ".join(debs) if debs else "(none found)")],
                 colors_ok)
     ai.audit("kernel-build", f"src={src} rc={rc}")
+    if rc != 0:
+        items = [("Investigate failure (AI)", ""), ("Back", "")]
+        sidx = menu(ctx.stdscr, "Build failed", items, colors_ok)
+        if sidx == 0:
+            _investigate_build_failure(ctx)
+
+
+def _investigate_build_failure(ctx: ModuleContext) -> None:
+    colors_ok = ctx._colors
+    prov = ai.active_provider()
+    if not prov or not prov.get("base_url"):
+        message_box(ctx.stdscr, "Build failure",
+                    ["No LLM provider configured.",
+                     "Open Artificial Intelligence > AI Configuration."],
+                    colors_ok)
+        return
+    try:
+        with open(BUILDBG, errors="replace") as f:
+            tail = "".join(f.readlines()[-120:])
+    except OSError as e:
+        tail = f"(log unreadable: {e})"
+    messages = [
+        {"role": "system", "content": ai.ops_prompt(
+            ["apt_install", "apt_update", "apt_repair"]) +
+            " Investigate the kernel build failure from the log tail. "
+            "Explain the cause and propose concrete corrective operations "
+            "(e.g. installing missing build dependencies). Never propose "
+            "removing packages or rebooting."},
+        {"role": "user", "content":
+         f"Target machine: {host_label()}\nKernel build failed. Log tail:\n"
+         f"{tail}\n\nDiagnose and propose corrective steps."},
+    ]
+    try:
+        reply = ai.chat(prov, messages, timeout=180)
+    except Exception as e:  # noqa: BLE001
+        message_box(ctx.stdscr, "Build failure", [f"ERROR: {e}"], colors_ok)
+        return
+    ai.audit("kernel-build-failure", f"target={host_label()} " + reply[:2000])
+    message_box(ctx.stdscr, "Build failure analysis",
+                reply.splitlines()[:100] or ["(empty)"], colors_ok)
 
 
 def _install(ctx: ModuleContext) -> None:

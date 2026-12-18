@@ -1,11 +1,11 @@
-"""Tests for the AI-assisted administration layer (0.2.8).
+"""Tests for the AI-assisted administration layer (0.2.8+).
 
-Pure-logic coverage: config round-trip, ops allow-list extraction,
-kernel releases parsing, module registration.
+Pure-logic coverage: provider config round-trip + legacy migration,
+provider presets, credential masking, protocol converters, ops
+allow-list extraction, kernel releases parsing, registration.
 """
 from __future__ import annotations
 
-import json
 import os
 import sys
 import tempfile
@@ -17,35 +17,107 @@ from stadmin.core import ai  # noqa: E402
 from stadmin.modules import categories, get, load_all  # noqa: E402
 from stadmin.modules.ai_kernel import latest_per_series, parse_releases  # noqa: E402
 
+REAL_CONFIG_DIR = ai.CONFIG_DIR
+REAL_CONFIG_PATH = ai.CONFIG_PATH
 
-class ConfigTest(unittest.TestCase):
+
+def _isolate(td):
+    ai.CONFIG_DIR = os.path.join(td, "cfg")
+    ai.CONFIG_PATH = os.path.join(ai.CONFIG_DIR, "ai.json")
+
+
+def _restore():
+    ai.CONFIG_DIR = REAL_CONFIG_DIR
+    ai.CONFIG_PATH = REAL_CONFIG_PATH
+
+
+class ProviderConfigTest(unittest.TestCase):
     def test_roundtrip_and_permissions(self):
         with tempfile.TemporaryDirectory() as td:
-            ai.CONFIG_DIR = os.path.join(td, "cfg")
-            ai.CONFIG_PATH = os.path.join(ai.CONFIG_DIR, "ai.json")
+            _isolate(td)
             try:
-                ai.save_config({"base_url": "http://example:1/v1",
-                                "model": "m1", "api_key": "secret"})
+                ai.save_config({"providers": [
+                    {"name": "Ryzen Basalt", "protocol": "openai-compatible",
+                     "base_url": "http://127.0.0.1:11434/v1",
+                     "api_key": "supersecret", "model": "Qwen4-35b-A3b"}],
+                    "active": "Ryzen Basalt"})
                 self.assertEqual(os.stat(ai.CONFIG_PATH).st_mode & 0o777, 0o600)
                 cfg = ai.load_config()
-                self.assertEqual(cfg["base_url"], "http://example:1/v1")
-                self.assertEqual(cfg["model"], "m1")
+                prov = ai.active_provider(cfg)
+                self.assertEqual(prov["base_url"], "http://127.0.0.1:11434/v1")
+                self.assertEqual(prov["model"], "Qwen4-35b-A3b")
+                self.assertEqual(prov["api_key"], "supersecret")
             finally:
-                ai.CONFIG_DIR = os.path.join(os.path.expanduser("~"),
-                                             ".config", "stadmin")
-                ai.CONFIG_PATH = os.path.join(ai.CONFIG_DIR, "ai.json")
+                _restore()
 
-    def test_no_hardcoded_endpoint(self):
-        # load_config on an empty/missing file must not invent an endpoint
+    def test_legacy_flat_config_migrates(self):
         with tempfile.TemporaryDirectory() as td:
-            ai.CONFIG_DIR = td
-            ai.CONFIG_PATH = os.path.join(td, "missing.json")
+            _isolate(td)
             try:
-                self.assertEqual(ai.load_config(), {})
+                os.makedirs(ai.CONFIG_DIR, exist_ok=True)
+                with open(ai.CONFIG_PATH, "w") as f:
+                    f.write('{"base_url": "http://x:1/v1", "model": "m", '
+                            '"api_key": "k"}')
+                cfg = ai.load_config()
+                self.assertEqual(len(cfg["providers"]), 1)
+                self.assertEqual(cfg["active"], "default")
+                self.assertEqual(cfg["providers"][0]["base_url"], "http://x:1/v1")
             finally:
-                ai.CONFIG_DIR = os.path.join(os.path.expanduser("~"),
-                                             ".config", "stadmin")
-                ai.CONFIG_PATH = os.path.join(ai.CONFIG_DIR, "ai.json")
+                _restore()
+
+    def test_no_endpoint_hardcoded(self):
+        with tempfile.TemporaryDirectory() as td:
+            _isolate(td)
+            try:
+                cfg = ai.load_config()
+                self.assertEqual(cfg["providers"], [])
+                self.assertIsNone(cfg["active"])
+                self.assertIsNone(ai.active_provider(cfg))
+            finally:
+                _restore()
+
+
+class ProvidersTest(unittest.TestCase):
+    def test_builtin_presets(self):
+        expected = {
+            "OpenAI": "https://api.openai.com/v1",
+            "Anthropic": "https://api.anthropic.com",
+            "Google Gemini": "https://generativelanguage.googleapis.com/v1beta",
+            "DeepSeek": "https://api.deepseek.com",
+            "Ollama": "http://localhost:11434/v1",
+            "LM Studio": "http://localhost:1234/v1",
+        }
+        for name, url in expected.items():
+            self.assertIn(name, ai.PROVIDERS)
+            self.assertEqual(ai.PROVIDERS[name][0], url)
+
+    def test_protocols(self):
+        self.assertEqual(set(ai.PROTOCOLS),
+                         {"openai", "openai-compatible", "anthropic", "gemini"})
+        self.assertEqual(ai.PROVIDERS["Anthropic"][1], "anthropic")
+        self.assertEqual(ai.PROVIDERS["Google Gemini"][1], "gemini")
+
+    def test_mask_secret(self):
+        self.assertEqual(ai.mask_secret(""), "(not set)")
+        self.assertEqual(ai.mask_secret("sk-abcdefghij1234"),
+                         "sk-a...1234")
+        self.assertEqual(ai.mask_secret("short"), "(set)")
+
+    def test_anthropic_converter(self):
+        sysmsg, conv = ai._to_anthropic([
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "content": "a"}])
+        self.assertEqual(sysmsg, "sys")
+        self.assertEqual([m["role"] for m in conv], ["user", "assistant"])
+
+    def test_gemini_converter(self):
+        sysi, contents = ai._to_gemini([
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "content": "a"}])
+        self.assertEqual(sysi["parts"][0]["text"], "sys")
+        self.assertEqual([c["role"] for c in contents], ["user", "model"])
 
 
 class ExtractOpsTest(unittest.TestCase):
@@ -101,7 +173,6 @@ class ReleasesParseTest(unittest.TestCase):
     def test_no_version_hardcoded_in_module(self):
         src = open(os.path.join(os.path.dirname(__file__), "..", "src",
                                 "stadmin", "modules", "ai_kernel.py")).read()
-        # no literal kernel version like "6.x.y" baked into the source
         import re
         self.assertIsNone(re.search(r'"6\.\d+\.\d+"', src))
 

@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.9] - 2026-12-18
+
+### Added
+
+- **Remote host management (SSH):** host registry (~/.config/stadmin/hosts.json,
+  0600; name/hostname/port/user/key), control-centre host selector ([h]),
+  prominent title-bar host display, connection testing, connect/disconnect.
+  Host-aware `base.run()`: read-only module listings execute on the remote
+  machine over SSH; host key verification is never disabled and the user's
+  ~/.ssh/config applies. Privileged operations stay on the local backend.
+- **Remote libvirt:** Virtualisation module "Remote VM host" — virsh
+  connection URIs (qemu+ssh://user@host/system) for VM list/dominfo/start/
+  shutdown/etc. (virt ops gained an optional validated `uri`), plus remote
+  networks and storage pools; no virt-manager/STAdmin needed remotely;
+  libvirt/permission/connection failures reported informatively.
+- **AI Configuration: multi-provider.** Built-in presets (OpenAI,
+  Anthropic, Google Gemini, DeepSeek, Ollama, LM Studio, Custom) with
+  editable URLs; protocols openai/openai-compatible/anthropic/gemini
+  (verified against official API docs); model discovery + manual entry;
+  multiple saved providers; keys 0600, masked, redacted from logs/audit.
+- **OK / AI OK modes:** conventional OK (LLM proposes allow-listed ops,
+  per-op approval, existing backend) and AI OK (iterative
+  investigate-propose-execute-verify loop with duplicate-attempt rejection,
+  round cap, history-fed corrections, final verdict, audit). Wired into
+  APT/Flatpak/dependency flows; kernel build failures get AI investigation.
+- **tests:** test_remote.py, test_ai_ok.py, extended test_ai.py (63 total).
+- **packaging fix:** sudoers helper rule now allows arguments — a
+  sudoers spec without arguments matches only argument-less invocations,
+  so every privileged helper call previously failed with
+  "sudo: a password is required" under `sudo -n`.
+
 ## [0.2.8] - 2026-12-18
 
 ### Fixed

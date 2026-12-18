@@ -2,7 +2,9 @@
 set -e
 cat > /etc/sudoers.d/99-stadmin <<EOF
 # stadmin: narrow sudo rules for the helper and the iotop monitor
-woxi ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/stadmin/stadmin/core/helper.py
+# NOTE: a sudoers command spec without arguments only matches argument-less
+# invocations, so the helper rule must allow arguments explicitly.
+woxi ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/stadmin/stadmin/core/helper.py *
 woxi ALL=(root) NOPASSWD: /usr/sbin/iotop
 EOF
 chmod 0440 /etc/sudoers.d/99-stadmin

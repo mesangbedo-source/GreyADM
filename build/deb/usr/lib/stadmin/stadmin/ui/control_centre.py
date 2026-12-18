@@ -33,10 +33,84 @@ def _clamp(idx: int, n: int) -> int:
     return max(0, min(idx, max(0, n - 1)))
 
 
+def _host_manager(stdscr, colors_ok: bool) -> None:
+    """Host selection: local, saved SSH hosts, add/test/edit/remove."""
+    import curses
+    from stadmin.core import remote
+    from stadmin.modules.base import (
+        confirm, menu, message_box, set_active_host, text_input,
+    )
+    while True:
+        cfg = remote.load_hosts()
+        items = [("Local machine", "this computer")]
+        for h in cfg["hosts"]:
+            mark = " *" if h.get("name") == cfg.get("active") else ""
+            items.append((h.get("name", "?") + mark,
+                          remote.host_label(h)))
+        items.append(("Add host...", "name, hostname, port, user, key"))
+        items.append(("Back", ""))
+        idx = menu(stdscr, "Administration hosts", items, colors_ok)
+        if idx in (-1, len(items) - 1):
+            return
+        if idx == 0:
+            set_active_host(None)
+            message_box(stdscr, "Host", ["Active target: Local machine"], colors_ok)
+            continue
+        if idx == len(items) - 2:  # Add host
+            name = text_input(stdscr, "Connection name:", False, "", colors_ok)
+            if not name:
+                continue
+            hostname = text_input(stdscr, "Hostname or IP:", False, "", colors_ok)
+            if not hostname:
+                continue
+            port = text_input(stdscr, "SSH port:", False, "22", colors_ok)
+            user = text_input(stdscr, "SSH username (empty = default):", False,
+                              "", colors_ok)
+            key = text_input(stdscr, "Identity file (empty = ssh config/agent):",
+                             False, "", colors_ok)
+            cfg = remote.load_hosts()
+            cfg["hosts"] = [h for h in cfg["hosts"] if h.get("name") != name]
+            cfg["hosts"].append({"name": name.strip(), "hostname": hostname.strip(),
+                                 "port": int(port or 22), "username": user.strip(),
+                                 "key": key.strip()})
+            remote.save_hosts(cfg)
+            continue
+        h = cfg["hosts"][idx - 1]
+        while True:
+            sub = [("Set as active", ""), ("Test connection", "non-interactive"),
+                   ("Remove", ""), ("Back", "")]
+            sidx = menu(stdscr, f"Host {h.get('name')}", sub, colors_ok)
+            if sidx in (-1, len(sub) - 1):
+                break
+            if sidx == 0:
+                set_active_host(h)
+                message_box(stdscr, "Host",
+                            [f"Active target: {remote.host_label(h)}",
+                             "Read-only module listings now run on this host "
+                             "via SSH. Privileged operations stay on the "
+                             "local helper backend."], colors_ok)
+            elif sidx == 1:
+                ok, lines = remote.test_connection(h)
+                message_box(stdscr, f"Test {h.get('name')}", lines, colors_ok)
+            elif sidx == 2:
+                if confirm(stdscr, f"Remove host {h.get('name')}?", colors_ok):
+                    cfg = remote.load_hosts()
+                    cfg["hosts"] = [x for x in cfg["hosts"]
+                                    if x.get("name") != h.get("name")]
+                    if cfg.get("active") == h.get("name"):
+                        cfg["active"] = None
+                        set_active_host(None)
+                    remote.save_hosts(cfg)
+                break
+
+
 def _control_centre(stdscr, snap: dict) -> None:
     """Main control centre: category frame (left) + module frame (right)."""
     colors_ok = init_colors(stdscr)
     load_all()
+    from stadmin.core import remote
+    from stadmin.modules import base as basemod
+    basemod.set_active_host(remote.active_host())
     ctx = ModuleContext(stdscr, lambda: snap)
     ctx._colors = colors_ok
 
@@ -58,9 +132,15 @@ def _control_centre(stdscr, snap: dict) -> None:
                 return
             continue
 
-        # title bar
+        # title bar (host shown prominently to avoid wrong-target execution)
+        from stadmin.core import remote as _remote
+        from stadmin.modules import base as _basemod
         title = "STAdmin — YaST-style Control Centre"
-        stdscr.addnstr(0, 1, title[:w - 2], w - 2, attr_color(stdscr, colors_ok, 5, True))
+        host_txt = f"[Host: {_basemod.host_label()}] [h]osts"
+        stdscr.addnstr(0, 1, title[:w - 2], w - 2,
+                       attr_color(stdscr, colors_ok, 5, True))
+        stdscr.addnstr(0, max(1, w - len(host_txt) - 1), host_txt,
+                       len(host_txt), attr_color(stdscr, colors_ok, 4, True))
 
         body_h, lw = pane_layout(w, h)
         draw_box(stdscr, 1, 0, body_h, lw, "Categories", colors_ok, active=(pane == 0))
@@ -100,10 +180,11 @@ def _control_centre(stdscr, snap: dict) -> None:
                 dattr = base if sel else (attr_color(stdscr, colors_ok, 5) | curses.A_DIM)
                 stdscr.addnstr(y, dx, desc[:max(0, w - dx - 1)], max(0, w - dx - 1), dattr)
 
-        draw_keyhints(stdscr,
-                      [("Tab/→", "switch frame"), ("↑↓", "move"), ("Enter", "select"),
-                       ("Esc/q", "back" if pane == 1 else "quit")],
-                      colors_ok)
+        hints = [("Tab/→", "switch frame"), ("↑↓", "move"), ("Enter", "select"),
+                 ("Esc/q", "back" if pane == 1 else "quit")]
+        if pane == 0:
+            hints.insert(0, ("h", "hosts"))
+        draw_keyhints(stdscr, hints, colors_ok)
         stdscr.refresh()
 
         key = stdscr.getch()
@@ -112,6 +193,9 @@ def _control_centre(stdscr, snap: dict) -> None:
         if pane == 0:
             if key in (27, ord("q"), ord("Q")):
                 return
+            elif key in (ord("h"), ord("H")):
+                _host_manager(stdscr, colors_ok)
+                continue
             elif key in (curses.KEY_UP, ord("k")):
                 cat_idx = _clamp(cat_idx - 1, len(cats))
             elif key in (curses.KEY_DOWN, ord("j")):

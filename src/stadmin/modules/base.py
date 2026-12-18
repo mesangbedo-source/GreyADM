@@ -45,8 +45,32 @@ def have(binary: str) -> bool:
     return which(binary) is not None
 
 
+# Active administration target (None = local machine). Set by the control
+# centre host selector; read-only module listings transparently run over
+# SSH when a remote host is active. Privileged operations always execute
+# through the local helper backend on the machine STAdmin runs on.
+_active_host: dict | None = None
+
+
+def set_active_host(host: dict | None) -> None:
+    global _active_host
+    _active_host = host
+
+
+def active_host() -> dict | None:
+    return _active_host
+
+
+def host_label() -> str:
+    from stadmin.core import remote
+    return remote.host_label(_active_host)
+
+
 def run(argv: list[str], timeout: int = 20, input_text: str | None = None) -> tuple[int, str, str]:
     from stadmin.core.util import run as _run
+    if _active_host is not None:
+        from stadmin.core import remote
+        argv = remote.ssh_argv(_active_host, argv)
     return _run(argv, timeout=timeout, input_text=input_text)
 
 

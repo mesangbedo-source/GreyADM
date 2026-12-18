@@ -13,6 +13,8 @@ from stadmin.core.util import (
 )
 
 DOMAIN_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
+VIRT_URI_RE = re.compile(r"^(qemu|kvm|libvirt|test)(\+(ssh|tls))?://"
+                         r"[A-Za-z0-9@:./_~-]+$")
 IMAGE_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./:@-]{0,255}$")
 CONTAINER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 SIZE_RE = re.compile(r"^[0-9]+(?:\.[0-9]+)?[KMGTPE]?$")
@@ -56,7 +58,12 @@ def op_virt_domain_action(a):
     domain = v_req(a, "domain")
     if not DOMAIN_RE.match(domain):
         raise ValidationError(f"invalid domain name: {domain!r}")
+    uri = v_opt(a, "uri", "")
+    if uri and not VIRT_URI_RE.match(uri):
+        raise ValidationError(f"invalid libvirt connection URI: {uri!r}")
     argv = list(VIRT_ACTIONS[action])
+    if uri:
+        argv += ["-c", uri]
     if action in ("snapshot-create", "snapshot-revert", "snapshot-delete"):
         snap = v_req(a, "snapshot")
         if not DOMAIN_RE.match(snap):

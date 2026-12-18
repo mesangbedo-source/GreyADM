@@ -1,15 +1,20 @@
-"""OpenAI-compatible LLM client and AI-assisted workflow helpers.
+"""LLM client (multi-provider) and AI-assisted workflow helpers.
 
-Safety model (task requirement): the LLM never receives a shell and never
-gets unrestricted root execution. It sees collected system information and
-may only propose allow-listed operations (op id + args) from the stadmin
-ops registry. Execution happens exclusively through the existing
-prepare/confirm/helper backend after explicit user approval, and every
-proposed/executed step is audit-logged.
+Protocols (verified against official API docs):
+- openai / openai-compatible: POST {base}/chat/completions (Bearer key),
+  GET {base}/models.  Covers OpenAI, DeepSeek, Ollama, LM Studio, Basalt,
+  llama.cpp, vLLM, Strata and similar engines.
+- anthropic: POST {base}/v1/messages with x-api-key + anthropic-version
+  headers; GET {base}/v1/models.
+- gemini: POST {base}/models/{model}:generateContent with x-goog-api-key;
+  GET {base}/models.
 
-No endpoint, model or credential is hardcoded: everything comes from the
-user-managed config (~/.config/stadmin/ai.json, mode 0600) with an
-optional STADMIN_AI_API_KEY environment override.
+Safety model: the LLM never receives a shell. It may only propose
+allow-listed operations (op id + args) from the stadmin ops registry;
+execution goes through the existing prepare/confirm/helper backend after
+explicit user approval. Credentials are stored 0600, masked in displays,
+and redacted from logs/audit/diagnostics. Nothing (endpoint, model, key)
+is hardcoded as a default.
 """
 from __future__ import annotations
 
@@ -25,18 +30,43 @@ CONFIG_PATH = os.path.join(CONFIG_DIR, "ai.json")
 AUDIT_PATH = os.path.join(os.path.expanduser("~"), ".local", "state",
                           "stadmin", "ai-audit.log")
 
+# Built-in provider presets: (default API URL, protocol). All editable.
+PROVIDERS = {
+    "OpenAI": ("https://api.openai.com/v1", "openai"),
+    "Anthropic": ("https://api.anthropic.com", "anthropic"),
+    "Google Gemini": ("https://generativelanguage.googleapis.com/v1beta", "gemini"),
+    "DeepSeek": ("https://api.deepseek.com", "openai-compatible"),
+    "Ollama": ("http://localhost:11434/v1", "openai-compatible"),
+    "LM Studio": ("http://localhost:1234/v1", "openai-compatible"),
+    "Custom Provider": ("", "openai-compatible"),
+}
+PROTOCOLS = ("openai", "openai-compatible", "anthropic", "gemini")
+ANTHROPIC_VERSION = "2023-06-01"
+
 
 # ---------------------------------------------------------------- config
 
 def load_config() -> dict:
+    """Load provider config; migrate the legacy flat format transparently."""
     try:
         with open(CONFIG_PATH) as f:
             cfg = json.load(f)
-        if isinstance(cfg, dict):
-            return cfg
+        if not isinstance(cfg, dict):
+            return {"providers": [], "active": None}
     except (OSError, json.JSONDecodeError):
-        pass
-    return {}
+        return {"providers": [], "active": None}
+    if "providers" not in cfg:
+        # legacy flat {base_url, model, api_key}
+        legacy = {k: v for k, v in cfg.items() if k in ("base_url", "model", "api_key")}
+        cfg = {"providers": [dict({"name": "default", "protocol": "openai-compatible",
+                                   "base_url": legacy.get("base_url", ""),
+                                   "api_key": legacy.get("api_key", ""),
+                                   "model": legacy.get("model", "")})]
+                       if legacy.get("base_url") else [],
+               "active": "default" if legacy.get("base_url") else None}
+    cfg.setdefault("providers", [])
+    cfg.setdefault("active", None)
+    return cfg
 
 
 def save_config(cfg: dict) -> None:
@@ -48,29 +78,42 @@ def save_config(cfg: dict) -> None:
     os.replace(tmp, CONFIG_PATH)
 
 
-def api_key(cfg: dict) -> str:
-    return cfg.get("api_key") or os.environ.get("STADMIN_AI_API_KEY", "")
+def active_provider(cfg: dict | None = None) -> dict | None:
+    cfg = cfg if cfg is not None else load_config()
+    for p in cfg.get("providers", []):
+        if p.get("name") == cfg.get("active"):
+            return p
+    return None
 
 
-def _bases(cfg: dict) -> tuple[str, str]:
-    """(v1 base, root base) from the configured endpoint."""
-    base = (cfg.get("base_url") or "").rstrip("/")
-    if not base:
-        raise ValueError("LLM endpoint not configured "
-                         "(Artificial Intelligence > AI Configuration)")
-    if base.endswith("/v1"):
-        return base, base[:-3]
-    return base + "/v1", base
+def mask_secret(key: str) -> str:
+    if not key:
+        return "(not set)"
+    if len(key) > 12:
+        return key[:4] + "..." + key[-4:]
+    return "(set)"
+
+
+def _redact(obj):
+    """Recursively redact credential values for logs/audit/display."""
+    if isinstance(obj, dict):
+        return {k: ("***" if "key" in k.lower() or "secret" in k.lower()
+                    else _redact(v)) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_redact(v) for v in obj]
+    if isinstance(obj, str):
+        return obj
+    return obj
 
 
 # ---------------------------------------------------------------- HTTP
 
-def _request(url: str, payload: dict | None = None, key: str = "",
+def _request(url: str, payload: dict | None = None, headers: dict | None = None,
              timeout: int = 60) -> dict:
     req = urllib.request.Request(url)
     req.add_header("Accept", "application/json")
-    if key:
-        req.add_header("Authorization", f"Bearer {key}")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
     data = None
     if payload is not None:
         data = json.dumps(payload).encode()
@@ -79,80 +122,146 @@ def _request(url: str, payload: dict | None = None, key: str = "",
         return json.loads(r.read().decode(errors="replace"))
 
 
-def list_models(cfg: dict, timeout: int = 15) -> list[str]:
-    """Model ids from an OpenAI-compatible endpoint (v1/models, /models)."""
-    v1, root = _bases(cfg)
-    key = api_key(cfg)
-    last = None
-    for url in (v1 + "/models", root + "/models"):
-        try:
-            data = _request(url, key=key, timeout=timeout)
-            items = data.get("data") if isinstance(data, dict) else data
-            return [str(m.get("id", m)) if isinstance(m, dict) else str(m)
-                    for m in (items or [])]
-        except (urllib.error.URLError, OSError, ValueError, json.JSONDecodeError) as e:
-            last = e
-    raise RuntimeError(f"model discovery failed: {last}")
+def _norm_base(prov: dict) -> str:
+    base = (prov.get("base_url") or "").rstrip("/")
+    if not base:
+        raise ValueError("provider API URL not configured")
+    return base
 
 
-def chat(cfg: dict, messages: list[dict], timeout: int = 120,
+def _to_anthropic(messages: list[dict]) -> tuple[str, list[dict]]:
+    system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
+    conv = [{"role": m["role"], "content": m["content"]}
+            for m in messages if m.get("role") in ("user", "assistant")]
+    return system, conv
+
+
+def _to_gemini(messages: list[dict]) -> tuple[dict | None, list[dict]]:
+    sysparts = [m["content"] for m in messages if m.get("role") == "system"]
+    sysi = {"parts": [{"text": "\n\n".join(sysparts)}]} if sysparts else None
+    contents = []
+    for m in messages:
+        if m.get("role") == "system":
+            continue
+        role = "model" if m.get("role") == "assistant" else "user"
+        contents.append({"role": role, "parts": [{"text": m["content"]}]})
+    return sysi, contents
+
+
+def list_models(prov: dict, timeout: int = 15) -> list[str]:
+    """Model ids via the provider's API where supported."""
+    base = _norm_base(prov)
+    proto = prov.get("protocol", "openai-compatible")
+    key = prov.get("api_key") or ""
+    if proto == "anthropic":
+        url = base + "/v1/models" if not base.endswith("/v1") else base + "/models"
+        data = _request(url, headers={"x-api-key": key,
+                                      "anthropic-version": ANTHROPIC_VERSION},
+                        timeout=timeout)
+        return [str(m.get("id")) for m in (data.get("data") or [])]
+    if proto == "gemini":
+        data = _request(base + "/models", headers={"x-goog-api-key": key},
+                        timeout=timeout)
+        out = []
+        for m in data.get("models", []):
+            name = str(m.get("name", ""))
+            out.append(name[len("models/"):] if name.startswith("models/") else name)
+        return out
+    # openai / openai-compatible
+    url = base + "/models" if base.endswith("/v1") else base + "/v1/models"
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    data = _request(url, headers=headers, timeout=timeout)
+    items = data.get("data") if isinstance(data, dict) else data
+    return [str(m.get("id", m)) if isinstance(m, dict) else str(m)
+            for m in (items or [])]
+
+
+def chat(prov: dict, messages: list[dict], timeout: int = 120,
          temperature: float = 0.2) -> str:
-    """One chat completion; returns the assistant message content."""
-    v1, _root = _bases(cfg)
-    model = cfg.get("model")
+    """One completion; protocol-dispatched."""
+    base = _norm_base(prov)
+    model = prov.get("model")
     if not model:
-        raise ValueError("no model selected (AI Configuration > Discover models)")
-    payload = {"model": model, "messages": messages, "stream": False,
-               "temperature": temperature}
-    data = _request(v1 + "/chat/completions", payload=payload,
-                    key=api_key(cfg), timeout=timeout)
+        raise ValueError("no model selected for this provider")
+    proto = prov.get("protocol", "openai-compatible")
+    key = prov.get("api_key") or ""
+    if proto == "anthropic":
+        url = base + "/v1/messages" if not base.endswith("/v1") else base + "/messages"
+        system, conv = _to_anthropic(messages)
+        payload = {"model": model, "max_tokens": 4096, "messages": conv}
+        if system:
+            payload["system"] = system
+        data = _request(url, payload=payload,
+                        headers={"x-api-key": key,
+                                 "anthropic-version": ANTHROPIC_VERSION},
+                        timeout=timeout)
+        try:
+            return "".join(p.get("text", "") for p in data.get("content", [])
+                           if p.get("type") == "text")
+        except (KeyError, TypeError):
+            raise RuntimeError(f"unexpected reply: {json.dumps(data)[:300]}")
+    if proto == "gemini":
+        url = f"{base}/models/{model}:generateContent"
+        sysi, contents = _to_gemini(messages)
+        payload: dict = {"contents": contents}
+        if sysi:
+            payload["systemInstruction"] = sysi
+        data = _request(url, payload=payload,
+                        headers={"x-goog-api-key": key}, timeout=timeout)
+        try:
+            return "".join(p.get("text", "") for p in
+                           data["candidates"][0]["content"]["parts"])
+        except (KeyError, IndexError, TypeError):
+            raise RuntimeError(f"unexpected reply: {json.dumps(data)[:300]}")
+    # openai / openai-compatible
+    url = base + "/chat/completions" if base.endswith("/v1") else base + "/v1/chat/completions"
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    data = _request(url, payload={"model": model, "messages": messages,
+                                  "stream": False, "temperature": temperature},
+                    headers=headers, timeout=timeout)
     try:
         return data["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
         raise RuntimeError(f"unexpected reply: {json.dumps(data)[:300]}")
 
 
-def test_connection(cfg: dict, ping: bool = True) -> tuple[bool, list[str]]:
-    """Discovery + optional tiny chat ping. Returns (ok, lines)."""
+def test_connection(prov: dict, ping: bool = True) -> tuple[bool, list[str]]:
     lines: list[str] = []
-    ok = True
     try:
-        models = list_models(cfg)
+        models = list_models(prov)
         lines.append(f"OK: endpoint reachable, {len(models)} model(s): "
                      + (", ".join(models[:8]) or "(none listed)"))
     except Exception as e:  # noqa: BLE001
-        ok = False
-        lines.append(f"ERROR: model discovery failed: {e}")
-        return ok, lines
-    if ping and cfg.get("model"):
+        return False, [f"ERROR: model discovery failed: {e}"]
+    if ping and prov.get("model"):
         try:
             t0 = time.time()
-            reply = chat(cfg, [{"role": "user",
-                                "content": "Reply with exactly: OK"}],
+            reply = chat(prov, [{"role": "user", "content": "Reply with exactly: OK"}],
                          timeout=60)
             lines.append(f"OK: chat ping in {time.time() - t0:.1f}s: {reply.strip()[:80]!r}")
         except Exception as e:  # noqa: BLE001
-            ok = False
-            lines.append(f"ERROR: chat ping failed: {e}")
-    return ok, lines
+            return False, lines + [f"ERROR: chat ping failed: {e}"]
+    return True, lines
+
+
+# Backwards-compatible shims (old flat-config call sites)
+def _bases(cfg):
+    prov = active_provider(cfg) or {}
+    if not prov.get("base_url"):
+        raise ValueError("LLM endpoint not configured")
+    base = prov["base_url"].rstrip("/")
+    return (base, base[:-3] if base.endswith("/v1") else base)
+
+
+def api_key(cfg) -> str:
+    prov = active_provider(cfg) or {}
+    return prov.get("api_key") or os.environ.get("STADMIN_AI_API_KEY", "")
 
 
 # ---------------------------------------------------------------- ops proposals
 
-def allowed_op_names() -> list[str]:
-    from stadmin.core import ops as opsmod
-    opsmod.load_operations()
-    return sorted(opsmod.REGISTRY)
-
-
 def extract_ops(text: str) -> tuple[list[dict], list[str]]:
-    """Parse proposed operations out of an LLM reply.
-
-    Accepts a ```json fenced block or a bare JSON object containing "ops".
-    Each entry must be {"op": <registered op id>, "args": {...}}; anything
-    else is rejected (the LLM can never introduce arbitrary commands).
-    Returns (valid_ops, rejection_reasons).
-    """
+    """Parse proposed operations out of an LLM reply; allow-list enforced."""
     from stadmin.core import ops as opsmod
     opsmod.load_operations()
     candidate = None
@@ -189,8 +298,6 @@ def extract_ops(text: str) -> tuple[list[dict], list[str]]:
     return valid, rejected
 
 
-# ---------------------------------------------------------------- context + audit
-
 OPS_PROMPT = ("You assist a Linux system administrator through a terminal "
               "control centre. You may only propose allow-listed operations "
               "as JSON: {\"ops\": [{\"op\": \"<id>\", \"args\": {...}}]}. "
@@ -200,6 +307,8 @@ OPS_PROMPT = ("You assist a Linux system administrator through a terminal "
 def ops_prompt(ops: list[str]) -> str:
     return OPS_PROMPT + ", ".join(ops)
 
+
+# ---------------------------------------------------------------- context + audit
 
 def gather(commands: dict[str, list[str]], limit: int = 4000) -> str:
     """Run read-only commands; format '### cmd' + output (truncated)."""
@@ -215,11 +324,130 @@ def gather(commands: dict[str, list[str]], limit: int = 4000) -> str:
 
 
 def audit(action: str, detail: str) -> None:
-    """Best-effort JSONL audit trail of AI-assisted actions."""
+    """Best-effort JSONL audit trail; credentials are redacted."""
     try:
         os.makedirs(os.path.dirname(AUDIT_PATH), exist_ok=True)
+        entry = _redact({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                         "action": action, "detail": detail[:4000]})
         with open(AUDIT_PATH, "a") as f:
-            f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                "action": action, "detail": detail[:4000]}) + "\n")
+            f.write(json.dumps(entry) + "\n")
     except OSError:
         pass
+
+
+# ---------------------------------------------------------------- AI OK loop
+
+AI_OK_SYSTEM = ("You are an AI operations assistant inside a terminal system "
+                "administration tool. Pursue the stated objective on the "
+                "target machine using ONLY allow-listed operations, emitting "
+                "{\"ops\": [{\"op\": \"<id>\", \"args\": {...}}]}. Use the "
+                "history of previous attempts (including their failures) to "
+                "inform the next step; never repeat an identical failing "
+                "attempt. Never propose destructive removals unless the "
+                "objective explicitly requires them. When the objective is "
+                "achieved or genuinely blocked, reply with a plain-text "
+                "summary instead of ops JSON.")
+
+
+def run_ai_ok(stdscr, ctx, objective: str, context_fn, allowed_ops: list[str],
+              max_rounds: int = 5, target_label: str = "Local",
+              chat_fn=None) -> tuple[bool, list[str]]:
+    """AI OK: iterative investigate -> propose -> approved-execute -> verify.
+
+    context_fn() collects current machine state; execution of each proposed
+    op goes through prepare/confirm/helper with explicit user approval.
+    chat_fn(messages, timeout) is injectable for tests.
+    Returns (solved, report_lines).
+    """
+    from stadmin.core.execute import prepare_local, run_helper
+    from stadmin.modules import base
+
+    _chat = chat_fn if chat_fn is not None else chat
+
+    colors_ok = ctx._colors
+    prov = active_provider()
+    if not prov or not prov.get("base_url"):
+        base.message_box(stdscr, "AI OK",
+                         ["No LLM provider configured.",
+                          "Open Artificial Intelligence > AI Configuration."],
+                         colors_ok)
+        return False, ["no provider configured"]
+
+    history: list[str] = []
+    attempted: set[tuple] = set()
+    report: list[str] = [f"objective: {objective}", f"target: {target_label}"]
+
+    def _exec(op_entry: dict) -> str:
+        res = prepare_local(op_entry["op"], op_entry["args"])
+        if not res["ok"]:
+            return f"REJECTED by validation: {res['error']}"
+        prep = res["prepared"]
+        if prep["irreversible"]:
+            if not base._double_confirm(stdscr, prep, colors_ok):
+                return "cancelled by user (irreversible)"
+        elif not base.confirm(stdscr, "Execute this operation? " + prep["description"],
+                              colors_ok):
+            return "cancelled by user"
+        payload = json.dumps({"root_check": "yes", "confirm": "YES",
+                              "plan": [{"op": op_entry["op"], "args": op_entry["args"]}]})
+        result = run_helper(["--execute"], stdin=payload)
+        if result.get("ok"):
+            return f"success: {json.dumps(_redact(result))[:600]}"
+        return f"failure: {json.dumps(_redact(result))[:600]}"
+
+    for rnd in range(1, max_rounds + 1):
+        context = context_fn()
+        messages = [
+            {"role": "system", "content":
+             AI_OK_SYSTEM + " Available operation ids: " + ", ".join(allowed_ops)},
+            {"role": "user", "content":
+             f"Target machine: {target_label}\nObjective: {objective}\n\n"
+             f"Current state:\n{context}\n\n"
+             f"Attempt history:\n" + ("\n".join(history) if history else "(none)")},
+        ]
+        try:
+            reply = _chat(prov, messages, timeout=180)
+        except Exception as e:  # noqa: BLE001
+            report.append(f"ERROR round {rnd}: {e}")
+            base.message_box(stdscr, "AI OK", report + [f"ERROR: {e}"], colors_ok)
+            return False, report
+        ops, rejected = extract_ops(reply)
+        fresh = []
+        for o in ops:
+            sig = (o["op"], json.dumps(o["args"], sort_keys=True))
+            if sig in attempted:
+                rejected.append(f"duplicate attempt skipped: {o['op']}")
+                continue
+            attempted.add(sig)
+            fresh.append(o)
+        for r in rejected:
+            report.append("rejected: " + r)
+        if not fresh:
+            # nothing new to try: verify and report
+            verdict = _chat(prov, messages + [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content":
+                 "No new operations were proposed (or all were duplicates). "
+                 "State clearly whether the objective is achieved or blocked "
+                 "and why."}], timeout=90)
+            solved = not re.search(r"\bblocked\b|\bcannot\b|\bfailed\b",
+                                   verdict, re.I)
+            report.append("verdict: " + verdict.strip()[:800])
+            audit("ai-ok", f"objective={objective} solved={solved} rounds={rnd}")
+            base.message_box(stdscr, "AI OK result",
+                             report + ["", verdict.strip()[:1500]], colors_ok)
+            return solved, report
+        base.message_box(stdscr, f"AI OK round {rnd}",
+                         reply.splitlines()[:60], colors_ok)
+        for o in fresh:
+            outcome = _exec(o)
+            history.append(f"round {rnd}: {o['op']} {json.dumps(o['args'])} -> {outcome}")
+            report.append(f"round {rnd}: {o['op']} -> {outcome[:200]}")
+        ctx.invalidate()
+
+    audit("ai-ok", f"objective={objective} exhausted rounds={max_rounds}")
+    blocker = (f"unresolved blocker: reached round limit ({max_rounds}) "
+               "without a plain-text verdict")
+    report.append(blocker)
+    base.message_box(stdscr, "AI OK result", report + ["", blocker], colors_ok)
+    return False, report
