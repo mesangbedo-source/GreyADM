@@ -266,7 +266,8 @@ def _bases(cfg):
 
 def api_key(cfg) -> str:
     prov = active_provider(cfg) or {}
-    return prov.get("api_key") or os.environ.get("STADMIN_AI_API_KEY", "")
+    return prov.get("api_key") or os.environ.get("YAIST_AI_API_KEY") \
+        or os.environ.get("STADMIN_AI_API_KEY", "")
 
 
 # ---------------------------------------------------------------- ops proposals

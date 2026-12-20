@@ -1,4 +1,4 @@
-# Stadmin Operation Reference
+# YaiST Operation Reference
 
 **Generated:** 2026-12-16  
 **Total operations:** 234  

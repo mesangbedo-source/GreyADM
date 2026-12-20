@@ -1,4 +1,4 @@
-# Stadmin Architecture
+# YaiST Architecture
 
 **Version:** 0.2.4  
 **Date:** 2026-12-16
@@ -7,7 +7,7 @@
 
 ## Overview
 
-Stadmin is a YaST-inspired NCurses system administration suite for Linux Mint and Debian-based systems. It provides a comprehensive set of storage, software, network, security, and virtualisation management tools through a modular, validated, and auditable architecture.
+YaiST is a YaST-inspired NCurses system administration suite for Linux Mint and Debian-based systems. It provides a comprehensive set of storage, software, network, security, and virtualisation management tools through a modular, validated, and auditable architecture.
 
 ---
 
