@@ -13,7 +13,7 @@
 # behalf). Adding a real license is recommended.
 
 Name:           yaist
-Version:        0.4.0
+Version:        0.4.2
 Release:        1%{?dist}
 Summary:        YaiST - Yet another Intelligent Setup Tool
 License:        LicenseRef-Project-License-Undeclared

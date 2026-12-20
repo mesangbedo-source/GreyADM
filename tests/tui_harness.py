@@ -35,6 +35,104 @@ def strip_ansi(text: str) -> str:
     return _ANSI.sub("", text).replace("\r\n", "\n")
 
 
+_CSI = re.compile(r"\x1b\[([0-9;?]*)([@-~])")
+_OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+_OTHER = re.compile(r"\x1b[>=78MDc(B0]|\x1b")
+
+
+class Screen:
+    """Minimal VT100 screen buffer: tracks cursor placement so that
+    cursor-positioned curses output becomes a readable text grid."""
+
+    def __init__(self, rows=30, cols=100):
+        self.rows, self.cols = rows, cols
+        self.buf = [[" "] * cols for _ in range(rows)]
+        self.cy = self.cx = 0
+
+    def resize(self, rows, cols):
+        self.rows, self.cols = rows, cols
+        self.buf = [[" "] * cols for _ in range(rows)]
+        self.cy = self.cx = 0
+
+    def feed(self, data: str):
+        i = 0
+        n = len(data)
+        while i < n:
+            ch = data[i]
+            if ch == "\x1b":
+                m = _OSC.match(data, i)
+                if m:
+                    i = m.end()
+                    continue
+                m = _CSI.match(data, i)
+                if m:
+                    self._csi(m.group(1), m.group(2))
+                    i = m.end()
+                    continue
+                m = _OTHER.match(data, i)
+                if m:
+                    i = m.end()
+                    continue
+                i += 1
+                continue
+            if ch == "\r":
+                self.cx = 0
+                i += 1
+                continue
+            if ch == "\n":
+                self.cy += 1
+                if self.cy >= self.rows:
+                    self.cy = self.rows - 1
+                i += 1
+                continue
+            if ch == "\b":
+                self.cx = max(0, self.cx - 1)
+                i += 1
+                continue
+            if " " <= ch <= "~" or ord(ch) > 127:
+                if 0 <= self.cy < self.rows and 0 <= self.cx < self.cols:
+                    self.buf[self.cy][self.cx] = ch
+                self.cx += 1
+                if self.cx >= self.cols:
+                    self.cx = self.cols - 1
+            i += 1
+
+    def _csi(self, params: str, final: str):
+        nums = [int(p) for p in params.split(";") if p.isdigit()]
+        if final == "H" or final == "f":
+            r = (nums[0] - 1) if len(nums) >= 1 and nums[0] > 0 else 0
+            c = (nums[1] - 1) if len(nums) >= 2 and nums[1] > 0 else 0
+            self.cy = max(0, min(self.rows - 1, r))
+            self.cx = max(0, min(self.cols - 1, c))
+        elif final == "J":
+            mode = nums[0] if nums else 0
+            if mode == 2 or mode == 3:
+                self.buf = [[" "] * self.cols for _ in range(self.rows)]
+            elif mode == 0:
+                for c in range(self.cx, self.cols):
+                    self.buf[self.cy][c] = " "
+                for r in range(self.cy + 1, self.rows):
+                    self.buf[r] = [" "] * self.cols
+        elif final == "K":
+            for c in range(self.cx, self.cols):
+                self.buf[self.cy][c] = " "
+        elif final == "A":
+            self.cy = max(0, self.cy - (nums[0] if nums else 1))
+        elif final == "B":
+            self.cy = min(self.rows - 1, self.cy + (nums[0] if nums else 1))
+        elif final == "C":
+            self.cx = min(self.cols - 1, self.cx + (nums[0] if nums else 1))
+        elif final == "D":
+            self.cx = max(0, self.cx - (nums[0] if nums else 1))
+        # SGR (m), scroll regions, mode set/reset: ignored for text capture
+
+    def text(self) -> str:
+        return "\n".join("".join(row).rstrip() for row in self.buf)
+
+    def lines(self) -> list[str]:
+        return [l for l in self.text().split("\n") if l.strip()]
+
+
 class TuiApp:
     """A YaiST instance running in its own PTY."""
 
@@ -47,6 +145,7 @@ class TuiApp:
         self.pid = None
         self.fd = None
         self.buf = ""
+        self.scr = Screen(rows, cols)
 
     # -- lifecycle ------------------------------------------------------
     def __enter__(self):
@@ -87,6 +186,7 @@ class TuiApp:
         self.cols, self.rows = cols, rows
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ,
                     struct.pack("HHHH", rows, cols, 0, 0))
+        self.scr.resize(rows, cols)
         self.drain()
 
     # -- I/O --------------------------------------------------------------
@@ -105,6 +205,8 @@ class TuiApp:
                 break
             out += data.decode("utf-8", "replace")
         self.log.append(out)
+        if out:
+            self.scr.feed(out)
         return out
 
     def drain(self, timeout=0.6) -> str:
@@ -114,9 +216,75 @@ class TuiApp:
 
     def screen(self) -> str:
         """Render accumulated output as a plain-text screen."""
-        text = strip_ansi("".join(self.log))
-        lines = [ln.rstrip() for ln in text.split("\n")]
-        return "\n".join(ln for ln in lines if ln.strip())
+        return self.scr.text()
+
+    def visible_lines(self) -> list[str]:
+        return self.scr.lines()
+
+    # -- menu helpers ------------------------------------------------------
+    def menu_items(self) -> list[str]:
+        """Labels of the menu rows currently on screen."""
+        out = []
+        for ln in self.scr.lines():
+            if not ln.startswith("│"):
+                continue
+            row = ln[1:].strip()
+            if not row or row == "│" or "move" in row:
+                continue
+            row = re.sub(r"^[>]\s*", "", row).strip()
+            row = re.sub(r"\s*│\s*$", "", row).strip()
+            if row:
+                out.append(row)
+        return out
+
+    def menu_title(self) -> str:
+        m = re.search(r"┌─\s*(.+?)\s*─+┐", self.screen())
+        if m:
+            return m.group(1).strip()
+        m = re.search(r"┌─\s*(.+?)┐", self.screen())
+        return m.group(1).strip() if m else ""
+
+    def selected_label(self) -> str:
+        """The menu row currently marked with '>'."""
+        for ln in self.scr.lines():
+            if ln.startswith("│ >") or ln.startswith("│>"):
+                row = re.sub(r"^│\s*>\s*", "", ln).strip()
+                return re.sub(r"\s*│\s*$", "", row).strip()
+        return ""
+
+    def goto_item(self, label: str, max_steps=60) -> bool:
+        """Move the cursor onto the row whose text starts with `label`."""
+        # Wait for the menu to be rendered before matching anything.
+        deadline = time.time() + 8
+        while not self.menu_items() and time.time() < deadline:
+            self.read(0.2)
+        for _ in range(max_steps):
+            if self.selected_label().startswith(label):
+                return True
+            cur = self.selected_label()
+            labels = self.menu_items()
+            try:
+                ci = next(i for i, l in enumerate(labels) if l == cur)
+                ti = next(i for i, l in enumerate(labels) if l.startswith(label))
+            except StopIteration:
+                return False
+            self.send(DOWN if ti > ci else UP)
+        return self.selected_label().startswith(label)
+
+    def choose(self, label: str) -> bool:
+        """Navigate to a menu row and press Enter."""
+        if not self.goto_item(label):
+            return False
+        self.send(ENTER)
+        return True
+
+    def escape_to(self, needle: str, tries=8) -> bool:
+        """Press Esc until `needle` reappears on screen."""
+        for _ in range(tries):
+            if self.has(needle):
+                return True
+            self.send(ESC)
+        return self.has(needle)
 
     def send(self, keys: str):
         """Inject a keystroke string (e.g. '\\x1b[B' for Down)."""
@@ -131,13 +299,21 @@ class TuiApp:
     def wait_for(self, needle: str, timeout=5.0) -> bool:
         deadline = time.time() + timeout
         while time.time() < deadline:
-            if needle in self.screen():
+            if self.has(needle):
                 return True
             self.read(0.2)
-        return False
+        return self.has(needle)
 
     def has(self, needle: str) -> bool:
-        return needle in self.screen()
+        """Presence check over the rendered screen AND the raw transcript.
+
+        ncurses repaints incrementally, so a cell drawn on an earlier frame may
+        not be re-sent; the raw transcript is the reliable source for whether
+        something was ever displayed.
+        """
+        if needle in self.screen():
+            return True
+        return needle in strip_ansi("".join(self.log))
 
     def alive(self) -> bool:
         try:

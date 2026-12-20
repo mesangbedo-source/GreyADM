@@ -23,6 +23,24 @@ def _apt_cache(ctx: ModuleContext):
         return None
 
 
+def _section(pkg) -> str:
+    """Package section. Current python-apt exposes it on the candidate
+    version, not on Package itself; candidate may be None."""
+    try:
+        cand = pkg.candidate
+        return (getattr(cand, "section", "") or "") if cand is not None else ""
+    except Exception:
+        return ""
+
+
+def _candidate(pkg):
+    """Candidate version object, or None when the package has no candidate."""
+    try:
+        return pkg.candidate
+    except Exception:
+        return None
+
+
 def _packages(ctx: ModuleContext, mode: str = "installed"):
     """Return (cols, rows) for package list. mode: installed|available|all."""
     cache = _apt_cache(ctx)
@@ -30,13 +48,17 @@ def _packages(ctx: ModuleContext, mode: str = "installed"):
         cols = [("name", 24), ("version", 16), ("status", 12), ("section", 20)]
         rows = []
         for pkg in cache:
+            cand = _candidate(pkg)
+            if cand is None:
+                # No candidate version: not installable, skip in every mode.
+                continue
             if mode == "installed" and not pkg.is_installed:
                 continue
             if mode == "available" and pkg.is_installed:
                 continue
-            rows.append([pkg.name, str(pkg.candidate.version),
+            rows.append([pkg.name, str(cand.version),
                          "installed" if pkg.is_installed else "available",
-                         pkg.section or ""])
+                         _section(pkg)])
         return cols, rows
     # fallback: dpkg -l
     rc, out, err = run(["dpkg", "-l", "--null"])
@@ -59,7 +81,7 @@ def _pkg_detail(ctx: ModuleContext, name: str) -> None:
         try:
             pkg = cache[name]
             lines = [f"Package: {pkg.name}", f"Version: {pkg.candidate.version}",
-                     f"Installed: {pkg.is_installed}", f"Section: {pkg.section or ''}",
+                     f"Installed: {pkg.is_installed}", f"Section: {_section(pkg)}",
                      f"Maintainer: {pkg.candidate.maintainer or ''}",
                      f"Description:", str(pkg.candidate.summary or ""),
                      "", str(pkg.candidate.description or "")]
