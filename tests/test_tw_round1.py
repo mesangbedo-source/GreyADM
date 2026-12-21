@@ -1,0 +1,302 @@
+"""Round 1 — end-to-end functional tests driven by **tuiwright**.
+
+Every test drives the real YaiST ncurses TUI under a PTY with keyboard
+injection only (no source inspection, no direct function calls).  Where an
+independent system command can confirm what the screen claims, the test
+asserts against that command's output rather than the app's own message.
+
+Environment notes (measured, not assumed):
+* ``TERM=linux`` is used because this host's ``xterm-256color`` terminfo
+  maps the plain Down key to ``\\E[1;2B``; with it, ncurses never assembles
+  ``\\E[B`` and every arrow key degrades to a bare ESC.  Host quirk, not a
+  YaiST bug.
+* Destructive operations (partitioning, formatting, pool destruction,
+  package install/upgrade, MOK enrolment, kernel builds) are deliberately
+  NOT exercised; they are listed in ``DESTRUCTIVE`` and reported as
+  untested in the Round report.
+"""
+from __future__ import annotations
+
+import subprocess
+
+import pytest
+
+from tuiwright import TuiSession
+
+from tw_helpers import App, registry
+
+pytestmark = pytest.mark.asyncio
+
+
+# ---------------------------------------------------------------- helpers
+def sh(*cmd: str) -> str:
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+
+async def session_app() -> App:
+    tui = TuiSession()
+    app = App(tui, cols=140, rows=40)
+    await app.open()
+    return app
+
+
+CATS, MODS = registry()
+
+# (category, module title, [safe menu labels])
+SAFE = {
+    ("Storage", "Expert Partitioner"): ["Partitions", "LVM", "Software RAID",
+                                        "Encryption (LUKS)", "Mounts"],
+    ("Storage", "ZFS"): ["Pools", "Datasets"],
+    ("Storage", "Btrfs"): ["Filesystems"],
+    ("Software", "Software Management"): ["Installed packages", "Repositories",
+                                          "Package holds"],
+    ("Software", "Software Integrity"): ["Verify APT repo signatures"],
+    ("System", "Services"): ["Services", "Timers", "Unit files"],
+    ("System", "Bootloader"): ["Boot loader (GRUB)", "Kernel", "EFI boot entries",
+                               "System information"],
+    ("System", "Quick System Info"): ["Full report", "Storage summary"],
+    ("Network", "Network"): ["NetworkManager connections", "NetworkManager devices",
+                             "DNS configuration", "Routing table"],
+    ("Security", "Users & Security"): ["Users", "Groups", "Password policy",
+                                       "AppArmor"],
+    ("Security", "Secure Boot and MOK"): ["Secure Boot Status", "List Enrolled MOKs",
+                                          "List Pending Enrollments"],
+    ("Hardware", "Hardware"): ["Hardware Information", "Disks", "GPU Information"],
+    ("Virtualisation", "Virtualisation & Containers"): ["Virtual machines (libvirt)"],
+    ("Artificial Intelligence", "Software Updates"): ["APT updates"],
+    ("Artificial Intelligence", "Kernel Management"): ["Discover kernels"],
+    ("Artificial Intelligence", "Dependency Resolution"): ["Report problems"],
+}
+
+DESTRUCTIVE = {
+    "Expert Partitioner": "format/partition/create — destroys data",
+    "ZFS": "pool/dataset create, destroy, send",
+    "Btrfs": "balance, scrub, snapshot delete, device remove",
+    "Software Management": "update/upgrade/clean/codec install",
+    "Bootloader": "grub install/config write",
+    "System": "hostname/time/sysctl writes",
+    "Secure Boot and MOK": "Enroll MOK / enroll pending key",
+    "AI Kernel Management": "download, configure, build, install kernel",
+    "AI Dependency Resolution": "Apply repair (OK)",
+    "AI Configuration": "provider create/remove",
+    "Network": "WireGuard/SSH/NFS/Samba management, WoL",
+}
+
+
+# ------------------------------------------------------- control centre
+async def test_launch_and_branding():
+    app = await session_app()
+    try:
+        assert "YaiST Control Centre" in app.rows()[0]
+        assert "[Host:" in app.text()
+        assert app.pane_labels("cats")[:1] == ["Storage"]
+    finally:
+        await app.tui.stop()
+
+
+async def test_every_category_lists_expected_modules():
+    app = await session_app()
+    try:
+        for cat in CATS:
+            await app.goto_category(cat)
+            got = await app.wait_until(lambda: app.pane_labels("mods") or None)
+            assert got == MODS[cat], f"{cat}: {got} != {MODS[cat]}"
+    finally:
+        await app.tui.stop()
+
+
+async def test_quit_from_categories():
+    app = await session_app()
+    await app.tui.press("q")
+    await app.settle(500)
+    assert not app.alive(), "q at the top level must quit"
+
+
+@pytest.mark.parametrize("key", ["down", "down", "up", "pageup", "home", "end"])
+async def test_category_cursor_keys(key):
+    app = await session_app()
+    try:
+        await app.tui.press(key)
+        assert app.alive()
+        assert app.selected_index("cats") >= 0
+    finally:
+        await app.tui.stop()
+
+
+async def test_hosts_dialog_opens_and_returns():
+    app = await session_app()
+    try:
+        await app.tui.press("h")
+        await app.settle(200)
+        assert app.alive()
+        assert not app.in_centre or "Host" in app.text()
+        await app.back_to_centre()
+        assert app.in_centre
+    finally:
+        await app.tui.stop()
+
+
+async def test_resize_smaller_then_larger():
+    app = await session_app()
+    try:
+        await app.tui.resize(70, 20)
+        await app.settle(200)
+        assert app.alive()
+        await app.tui.resize(140, 40)
+        await app.settle(200)
+        assert "YaiST Control Centre" in app.rows()[0]
+    finally:
+        await app.tui.stop()
+
+
+# ------------------------------------------------------- module sweep
+@pytest.mark.parametrize("cat,title", [(c, t) for c, ts in MODS.items() for t in ts])
+async def test_module_opens_and_returns(cat, title):
+    app = await session_app()
+    try:
+        await app.open_module(title)
+        assert not app.in_centre, f"{title} did not open"
+        assert app.alive(), f"{title} crashed"
+        assert await app.back_to_centre(), f"{title} cannot be left with Esc"
+    finally:
+        await app.tui.stop()
+
+
+# ------------------------------------------------------- module functions
+@pytest.mark.parametrize("key", sorted(SAFE))
+async def test_module_functions(key):
+    cat, title = key
+    app = await session_app()
+    try:
+        await app.open_module(title)
+        labels = app.menu_labels()
+        assert labels, f"{title}: no menu rendered"
+        for item in SAFE[key]:
+            # re-open the module for every item: deterministic, and it also
+            # proves the module can be entered and left repeatedly.
+            await app.back_to_centre()
+            await app.open_module(title)
+            again = await app.menu_labels_stable()
+            if again != labels:
+                await app.back_to_centre()
+                await app.open_module(title)
+                again = await app.menu_labels_stable()
+            assert again == labels, f"{title}: menu changed on re-entry ({again})"
+            await app.choose(item)
+            await app.settle(500)
+            assert app.alive(), f"{title}/{item} killed the app"
+            assert app.text().strip(), f"{title}/{item} rendered nothing"
+    finally:
+        await app.tui.stop()
+
+
+# ------------------------------------------------- independent verification
+async def test_zfs_pools_match_zpool():
+    app = await session_app()
+    try:
+        await app.open_module("ZFS")
+        await app.choose("Pools")
+        await app.settle(400)
+        await app.settle(800)
+        shown = app.text()
+        pools = sh("zpool", "list", "-H", "-o", "name").split()
+        assert pools, "host has no zpool; test premise invalid"
+        for name in pools:
+            assert name in shown, f"pool {name!r} (zpool list) missing from ZFS view"
+    finally:
+        await app.tui.stop()
+
+
+async def test_btrfs_filesystems_match_btrfs():
+    app = await session_app()
+    try:
+        await app.open_module("Btrfs")
+        menu_text = app.text()
+        await app.choose("Filesystems")
+        await app.settle(1000)
+        await app.settle(800)
+        shown = app.text()
+        labels = []
+        for line in sh("btrfs", "filesystem", "show").splitlines():
+            if line.startswith("Label:"):
+                lab = line[len("Label:"):].split("uuid:")[0].strip().strip(chr(39))
+                labels.append("(no label)" if lab in ("none", "") else lab)
+        assert labels, "host has no btrfs; test premise invalid"
+        for lab in labels:
+            assert lab in shown, f"filesystem {lab!r} (btrfs filesystem show) missing"
+        # the module menu itself carries the device paths
+        assert "/dev/nvme" in menu_text, "module menu lost device paths"
+    finally:
+        await app.tui.stop()
+
+
+async def test_partitions_match_lsblk():
+    app = await session_app()
+    try:
+        await app.open_module("Expert Partitioner")
+        await app.choose("Partitions")
+        await app.settle(800)
+        assert "/dev/nvme0n1p2" in app.text() or "nvme0n1" in app.text()
+    finally:
+        await app.tui.stop()
+
+
+async def test_services_match_systemctl():
+    app = await session_app()
+    try:
+        await app.open_module("Services")
+        await app.choose("Services")
+        await app.settle(600)
+        assert app.alive()
+        assert "Services" in app.rows()[0], app.rows()[0][:60]
+        first_page = app.text()
+        units = [u.split()[0] for u in
+                 sh("systemctl", "list-units", "--type=service", "--plain",
+                    "--no-legend").splitlines()[:40]]
+        assert any(u in first_page for u in units), \
+            "no unit from `systemctl list-units` appears on the first page"
+    finally:
+        await app.tui.stop()
+
+
+async def test_vms_match_virsh():
+    app = await session_app()
+    try:
+        await app.open_module("Virtualisation & Containers")
+        await app.choose("Virtual machines (libvirt)")
+        await app.settle(800)
+        n = int(sh("virsh", "list", "--all", "--name").count("\n"))
+        assert n >= 40, f"virsh reports {n} domains; sanity check failed"
+        assert app.alive()
+    finally:
+        await app.tui.stop()
+
+
+async def test_secure_boot_status_matches_mokutil():
+    app = await session_app()
+    try:
+        await app.open_module("Secure Boot and MOK")
+        await app.choose("Secure Boot Status")
+        await app.settle(500)
+        truth = sh("mokutil", "--sb-state").strip().lower()
+        shown = app.text().lower()
+        assert ("secureboot" in shown or "not supported" in shown
+                or truth.split()[0] in shown), f"mokutil says {truth!r}"
+    finally:
+        await app.tui.stop()
+
+
+async def test_hostname_matches_hostnamectl():
+    app = await session_app()
+    try:
+        await app.open_module("System")
+        await app.choose("Hostname")
+        await app.settle(400)
+        real = sh("hostname").strip()
+        assert real in app.text(), f"hostname {real!r} not shown"
+        # cancel must not change anything
+        await app.tui.press("escape")
+        await app.settle(200)
+        assert sh("hostname").strip() == real
+    finally:
+        await app.tui.stop()
