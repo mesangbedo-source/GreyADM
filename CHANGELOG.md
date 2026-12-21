@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.3] - 2026-12-20
+
+### Added
+
+- `tests/tui_harness.py`, `tests/test_tui_control_centre.py` and
+  `tests/test_modules.py`: PTY-driven end-to-end tests for the real
+  ncurses interface (navigation, all 20 modules, ground-truth checks
+  against `systemctl`/`lsblk`/`zpool`/`findmnt`/`mokutil`/`dpkg`).
+- `tests/tw_helpers.py` and `tests/test_tw_round1.py`: second,
+  independent end-to-end driver built on **tuiwright** (Playwright-style
+  PTY + keyboard injection), including an ACS/terminfo compatibility
+  note and a catalogue of deliberately untested destructive operations.
+- `packaging/build-appimage.sh`: reproducible AppImage build (staging
+  tree, generated icon, `AppRun`, automatic `appimagetool` download).
+
+### Fixed
+
+- `src/yaist/modules/software.py`: package *section* is read from
+  `pkg.candidate` (python-apt `Package` has no `section` attribute) and a
+  `None` candidate is guarded against; this crashed the software module
+  list view.
+
+### Packaging
+
+- `yaist_0.4.3_all.deb`, `yaist-0.4.3-1.noarch.rpm`,
+  `YaiST-0.4.3-x86_64.AppImage`; spec bumped 0.4.0 -> 0.4.3.
+
 ## [0.4.0] - 2026-12-18
 
 ### Changed

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-0.2.0}"
+VERSION="${1:-0.4.3}"
 PKG="yaist_${VERSION}_all.deb"
 BUILD="build/deb"
 

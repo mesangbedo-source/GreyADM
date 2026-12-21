@@ -1,9 +1,9 @@
 # RPM spec for yaist (YaST-style NCurses administration suite).
 # Build (from repo root):
-#   mkdir -p /tmp/stage/yaist-0.4.0
-#   cp -a src /tmp/stage/yaist-0.4.0/ && cp packaging/rpm/yaist.spec /tmp/stage/yaist-0.4.0/
-#   tar czf /tmp/yaist-0.4.0.tar.gz -C /tmp/stage yaist-0.4.0
-#   podman run --rm -v /tmp/yaist-0.4.0.tar.gz:/tmp/st.tar.gz:Z \
+#   mkdir -p /tmp/stage/yaist-0.4.3
+#   cp -a src /tmp/stage/yaist-0.4.3/ && cp packaging/rpm/yaist.spec /tmp/stage/yaist-0.4.3/
+#   tar czf /tmp/yaist-0.4.3.tar.gz -C /tmp/stage yaist-0.4.3
+#   podman run --rm -v /tmp/yaist-0.4.3.tar.gz:/tmp/st.tar.gz:Z \
 #       registry.fedoraproject.org/fedora:45 bash -c \
 #       "dnf install -y rpm-build tar && rpmbuild -tb /tmp/st.tar.gz --define '_topdir /tmp/rb' && \
 #        cp /tmp/rb/RPMS/noarch/*.rpm /tmp/rb/SRPMS/*.rpm /tmp/"
@@ -13,7 +13,7 @@
 # behalf). Adding a real license is recommended.
 
 Name:           yaist
-Version:        0.4.2
+Version:        0.4.3
 Release:        1%{?dist}
 Summary:        YaiST - Yet another Intelligent Setup Tool
 License:        LicenseRef-Project-License-Undeclared
@@ -62,6 +62,10 @@ DESKTOP
 /usr/share/applications/yaist.desktop
 
 %changelog
+* Sun Dec 20 2026 Pi <pi@localhost> - 0.4.3-1
+- Module-level end-to-end PTY test suite (tui_harness, test_modules).
+- software: read section from pkg.candidate; guard None candidate.
+- Unified YaiST branding across docs and packaging.
 * Fri Dec 18 2026 woxi <woxi@localhost> - 0.4.0-1
 - Project naming unification: package yaist, command yaist, config
   ~/.config/yaist (supersedes stadmin; Conflicts/Replaces handled by
