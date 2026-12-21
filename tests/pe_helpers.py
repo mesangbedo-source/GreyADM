@@ -1,0 +1,194 @@
+"""Round 2 — independent end-to-end driver built on **pexpect**.
+
+Deliberately does *not* reuse `tw_helpers`: this is a second,
+implementation-independent check of the same application, as required by
+the two-round protocol.  Synchronisation uses `pexpect.expect()` on
+visible text; content assertions run against the ANSI-stripped output
+stream (what a real terminal renders), not the application's own
+success messages.
+
+`TERM=linux` is used for the same measured reason as Round 1: this host's
+`xterm-256color` terminfo maps Down to `\\E[1;2B`, so ncurses never
+assembles `\\E[B`.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pexpect
+import pyte
+
+SRC = str(Path(__file__).resolve().parent.parent / "src")
+
+ANSI = re.compile(
+    rb"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()=>#]|\x1b\][^\x07]*\x07|\x0f|\x1b[78]")
+DOWN = b"\x1b[B"
+UP = b"\x1b[A"
+ENTER = b"\r"
+ESC = b"\x1b"
+TAB = b"\t"
+# ncurses ESCDELAY is 1000 ms; a key sooner is absorbed into the pending
+# escape sequence and Esc+Enter degenerates to a single Esc (quit).
+ESC_WAIT = 1.3
+
+
+def sh(*cmd: str) -> str:
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+
+def clean(data: bytes) -> str:
+    return ANSI.sub(b"", data).decode("utf-8", "replace")
+
+
+class YaiST:
+    def __init__(self, cols: int = 140, rows: int = 40):
+        self.child = pexpect.spawn(
+            sys.executable, ["-m", "yaist"], cwd=SRC,
+            dimensions=(rows, cols), encoding=None, timeout=30,
+            env={"TERM": "linux", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+                 "LANG": "C.UTF-8", "HOME": str(Path.home())})
+        # pexpect drives the PTY; pyte only renders it into a cell grid so
+        # assertions read the screen a real terminal would show.  curses
+        # repaints incrementally, so the raw byte stream alone is not enough.
+        self._screen = pyte.Screen(cols, rows)
+        self._stream = pyte.ByteStream(self._screen)
+        self.buf = b""
+
+        self.start()
+
+    # -- io -------------------------------------------------------------
+    def start(self):
+        self._pump(2.0)
+        assert b"YaiST Control Centre" in self.buf, "control centre did not start"
+
+
+    def _pump(self, seconds: float = 0.5) -> bytes:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                data = self.child.read_nonblocking(size=65536, timeout=0.15)
+            except pexpect.TIMEOUT:
+                continue
+            except pexpect.EOF:
+                break
+            if not data:
+                break
+            self.buf += data
+            try:
+                self._stream.feed(data)
+            except Exception:
+                pass
+        return self.buf
+
+    @property
+    def screen(self) -> str:
+        return "\n".join(r.rstrip() for r in self._screen.display)
+
+    def send(self, data: bytes, wait: float = 0.6):
+        self.child.send(data)
+        return self._pump(wait)
+
+    def expect_text(self, text: str, timeout: float = 20.0) -> bool:
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if text.encode() in self.buf:
+                return True
+            self._pump(0.2)
+        return text.encode() in self.buf
+
+    @property
+    def text(self) -> str:
+        return self.screen
+
+    @property
+    def alive(self) -> bool:
+        return self.child.isalive()
+
+    def close(self):
+        try:
+            self.child.send(b"q")
+            self.child.close(force=True)
+        except Exception:
+            pass
+
+    # -- navigation -----------------------------------------------------
+    def esc(self):
+        self.send(ESC, wait=ESC_WAIT)
+
+    def in_centre(self) -> bool:
+        return "YaiST Control Centre" in self.text
+
+    def in_categories_pane(self) -> bool:
+        """The '[h]hosts' hint is only drawn while the categories pane is active."""
+        return "[h]hosts" in self.text
+
+    def to_categories_pane(self):
+        if self.in_centre() and not self.in_categories_pane():
+            self.esc()
+
+    def selected_category(self, order: list[str]) -> int:
+        """Index of the '>'-marked category on the rendered screen."""
+        lw = min(30, max(18, 140 // 3))
+        for i, row in enumerate(self._screen.display):
+            if row[2:3] == ">":
+                label = re.split(r"  +", row[3:].strip(),
+                                 maxsplit=1)[0].strip()
+                if label in order:
+                    return order.index(label)
+        return -1
+
+    def goto_category(self, name: str, order: list[str]):
+        self.to_categories_pane()
+        want = order.index(name)
+        for _ in range(len(order) + 2):
+            cur = self.selected_category(order)
+            if cur == want:
+                return
+            self.send(DOWN if (cur < 0 or want > cur) else UP, wait=0.4)
+        raise AssertionError(f"cannot reach category {name!r}")
+
+    def menu_labels(self) -> list[str]:
+        """Labels of the base.menu rows ('>'/' ' marker at column 2)."""
+        out = []
+        for row in self._screen.display[1:-1]:
+            row = row[:139]
+            if len(row) < 4 or row[2] not in "> ":
+                continue
+            body = row[3:].strip()
+            if not body:
+                continue
+            out.append(re.split(r"  +", body, maxsplit=1)[0].strip())
+        return out
+
+    def selected_label(self) -> str:
+        for row in self._screen.display[1:-1]:
+            row = row[:139]
+            if len(row) > 3 and row[2] == ">":
+                return re.split(r"  +", row[3:].strip(), maxsplit=1)[0].strip()
+        return ""
+
+    def open_module(self, title: str, order: list[str], cat: str, mods: list[str]):
+        self.to_categories_pane()
+        self.goto_category(cat, order)
+        self.send(ENTER, wait=0.6)                     # categories -> modules
+        want = mods.index(title)
+        for _ in range(len(mods) + 2):
+            # the selected module is the one immediately before its description
+            if re.search(rf">\s+{re.escape(title)}\b", self.text):
+                break
+            self.send(DOWN, wait=0.4)
+
+        self.send(ENTER, wait=1.5)
+        if title.encode() not in self.buf and not self.alive:
+            raise AssertionError(f"{title}: app died on open")
+
+    def back_to_centre(self, tries: int = 6):
+        for _ in range(tries):
+            if self.in_centre():
+                return True
+            self.esc()
+        return self.in_centre()

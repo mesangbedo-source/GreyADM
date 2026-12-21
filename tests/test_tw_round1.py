@@ -183,7 +183,9 @@ async def test_module_functions(key):
                 again = await app.menu_labels_stable()
             assert again == labels, f"{title}: menu changed on re-entry ({again})"
             await app.choose(item)
-            await app.settle(500)
+            # some views shell out (inxi, lsblk, du); let them finish before
+            # navigating, otherwise the next keys land mid-operation.
+            await app.settle(2000)
             assert app.alive(), f"{title}/{item} killed the app"
             assert app.text().strip(), f"{title}/{item} rendered nothing"
     finally:

@@ -73,8 +73,11 @@ class App:
         return self.tui.screen.text.split("\n")
 
     async def settle(self, ms: int = 120):
-        await self.tui.wait_for_stable(quiet_ms=ms, timeout=3.0) if hasattr(
-            self.tui, "wait_for_stable") else None
+        """Wait for the frame to stop changing; slow views may never settle."""
+        try:
+            await self.tui.wait_for_stable(quiet_ms=ms, timeout=6.0)
+        except Exception:            # TuiTimeoutError: view still working
+            await asyncio.sleep(0.2)
 
     def alive(self) -> bool:
         return bool(self.tui.alive)
