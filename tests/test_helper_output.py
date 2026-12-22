@@ -49,6 +49,26 @@ class RunCmdTests(unittest.TestCase):
         self.assertIn("not found", err)
         self.assertEqual(out, "")
 
+    def test_stdin_string_is_fed_as_input(self):
+        # Cmd.stdin carries literal data (e.g. a passphrase for
+        # cryptsetup --key-file -); it must reach the child's stdin.
+        ok, err, out = helper._run_cmd(Cmd(["cat"], stdin="passphrase-123"))
+        self.assertTrue(ok)
+        self.assertEqual(out, "passphrase-123")
+
+    def test_stdin_file_takes_precedence(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".key", delete=False) as f:
+            f.write("from-file")
+            path = f.name
+        try:
+            ok, err, out = helper._run_cmd(
+                Cmd(["cat"], stdin="ignored", stdin_file=path))
+            self.assertTrue(ok)
+            self.assertEqual(out, "from-file")
+        finally:
+            os.unlink(path)
+
 
 class RunPipelineTests(unittest.TestCase):
     def test_last_stage_stdout(self):

@@ -114,25 +114,22 @@ def _run_cmd(c: Cmd) -> tuple[bool, str, str]:
     and the captured text is empty.
     """
     import subprocess
-    stdin = c.stdin if c.stdin is not None else (
-        open(c.stdin_file, "rb") if c.stdin_file else None)
+    stdin_fh = open(c.stdin_file, "rb") if c.stdin_file else None
+    # Cmd.stdin carries literal data (e.g. a passphrase for --key-file -);
+    # subprocess wants it via input=, not as a stdin= file reference.
+    input_data = None
+    if stdin_fh is None and c.stdin is not None:
+        input_data = c.stdin.encode() if isinstance(c.stdin, str) else c.stdin
     stdout = open(c.stdout_file, "wb") if c.stdout_file else subprocess.PIPE
     try:
         env = dict(os.environ)
         if c.env:
             env.update(c.env)
-        p = subprocess.run(c.argv, stdin=stdin, stdout=stdout,
-                           stderr=subprocess.PIPE, text=False, check=False,
-                           env=env)
+        p = subprocess.run(c.argv, stdin=stdin_fh, input=input_data,
+                           stdout=stdout, stderr=subprocess.PIPE,
+                           text=False, check=False, env=env)
         err = p.stderr.decode(errors="replace")
         out = p.stdout.decode(errors="replace") if p.stdout else ""
-        if c.stdin_file:
-            try:
-                stdin.close()
-            except Exception:
-                pass
-        if c.stdout_file:
-            stdout.close()
         if p.returncode != 0:
             return False, f"exit {p.returncode}: {err[:2000]}", out[:4000]
         return True, err, out[:4000]
@@ -141,6 +138,11 @@ def _run_cmd(c: Cmd) -> tuple[bool, str, str]:
     except OSError as e:
         return False, str(e), ""
     finally:
+        if stdin_fh is not None:
+            try:
+                stdin_fh.close()
+            except Exception:
+                pass
         if c.stdout_file and not stdout.closed:
             stdout.close()
 
@@ -243,6 +245,13 @@ def _execute_step(i: int, prep) -> list[dict]:
             ok, err = False, f"file edit {a.path if isinstance(a, FileEdit) else ''}: {e}"
         if not ok:
             break
+    # secret material is only needed while the commands run: wipe the
+    # ephemeral key files immediately (they are 0600 under /run, tmpfs).
+    for e in prep.ephemeral:
+        try:
+            os.unlink(e.path)
+        except OSError:
+            pass
     # verification
     verify_err = ""
     if ok and prep.verify:
