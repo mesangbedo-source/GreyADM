@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.4] - 2026-12-23
+
+### Added
+
+- Storage management suite (8 modules in the Storage category): Expert
+  Partitioner with full op exposure (mkpart/mklabel/mkfs/mount/fstab/
+  LVM/MD-RAID/LUKS), unified Btrfs snapshot manager, Btrfs replication
+  (send/receive) and recovery (restore), Disk Health (SMART + badblocks),
+  Zoned/SMR support, Storage Inspector with stable object IDs, Storage
+  Performance (iostat).
+- Btrfs: multi-device/profile mkfs (incl. RAID1C3/C4, RAID5/6, mixed),
+  device replace, unified snapshot creation/deletion.
+- LUKS: format/open/close, key management, header ops — verified
+  end-to-end (7-phase integration).
+- HARD RULE: all disk manipulation targets stable disk IDs
+  (`/dev/disk/by-id|by-uuid`), never volatile kernel letters — enforced by
+  the `v_diskid()` validator on every disk-targeting op; disks without a
+  stable ID are refused (scsi_debug test emulation exempt).
+- Safety: OS-disk/mounted/swap/in-use guards re-verify by capacity and
+  mount state before every destructive op.
+
+### Changed
+
+- Software module: dpkg-query fallback parsing (no shell, control chars
+  via argv).
+- Storage Performance module: menu-first UI so it opens instantly.
+- Probes: disk/zoned records carry udev by-id links.
+
 ## [0.4.3] - 2026-12-20
 
 ### Added
