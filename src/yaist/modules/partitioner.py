@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 
+from yaist.core import storage_safety
 from yaist.modules import register_module
 from yaist.modules.base import (
     ModuleContext, confirm, draw_keyhints, fmt_bytes, have, list_view, menu,
@@ -14,9 +15,39 @@ from yaist.modules.base import (
 FSTYPES = ("ext4", "ext3", "ext2", "xfs", "btrfs", "vfat", "ntfs", "ntfs3",
            "f2fs", "jfs", "reiserfs", "swap", "exfat", "linux-swap")
 
+# Filesystem types the parted_mkpart op actually accepts (parted mkpart
+# fstype names); the TUI must not offer types the op will reject.
+MKPART_FSTYPES = ("ext4", "ext3", "ext2", "xfs", "btrfs", "fat32", "ntfs",
+                  "linux-swap")
+
 
 def _snapshot(ctx: ModuleContext) -> dict:
     return ctx.snapshot
+
+
+def _refuse(stdscr, dev: str, op: str) -> bool:
+    """TUI-level safety gate: explain why `dev` must not be touched.
+
+    Returns True when the operation must be refused. The ops layer refuses
+    too (defense in depth); this avoids collecting input for an operation
+    that will be rejected and states the reason up front.
+    """
+    info = storage_safety.describe_target(dev)
+    if info["in_use"]:
+        message_box(stdscr, "Operation refused",
+                    [f"{dev} is {info['in_use']} — refusing {op}.",
+                     "Stop using the device first if this is intentional."],
+                    True)
+        return True
+    if info["protected"]:
+        why = ("the operating-system/boot disk" if info["os_disk"]
+               else "a protected disk")
+        message_box(stdscr, "Operation refused",
+                    [f"{dev} is on {why}.",
+                     "YaiST protects the OS disk from destructive storage "
+                     "operations."], True)
+        return True
+    return False
 
 
 def _disks(ctx):
@@ -47,8 +78,13 @@ def _select_disk(ctx) -> str | None:
     if not d:
         message_box(ctx.stdscr, "Disks", ["disks probe unavailable"], True)
         return None
-    items = [(disk["path"], f"{fmt_bytes(disk.get('size'))} {disk.get('model') or ''}".strip())
-             for disk in d.get("disks", [])]
+    items = []
+    for disk in d.get("disks", []):
+        desc = f"{fmt_bytes(disk.get('size'))} {disk.get('model') or ''}".strip()
+        # Make protection visible before the user picks a disk.
+        if storage_safety.is_protected(disk["path"]):
+            desc = (desc + "  [PROTECTED — OS/mounted disk]").strip()
+        items.append((disk["path"], desc))
     idx = search_menu(ctx.stdscr, "Select disk", items, True)
     return items[idx][0] if idx >= 0 else None
 
@@ -72,6 +108,9 @@ def _partition_actions(stdscr, ctx: ModuleContext, disk: str, partname: str) -> 
                               {"device": disk, "partition": int(re.sub(r"\D", "", partname)),
                                "end": end}, True)
         elif idx == 1:
+            pdev = f"/dev/{partname}"
+            if _refuse(stdscr, pdev, "delete partition"):
+                return
             if confirm(stdscr, f"Delete partition {partname} on {disk}? This is irreversible.", True):
                 run_operation(stdscr, ctx, "parted_rm",
                               {"device": disk, "partition": int(re.sub(r"\D", "", partname))}, True)
@@ -113,6 +152,12 @@ def _disk_actions(stdscr, ctx: ModuleContext, disk: str) -> None:
         if idx in (-1, len(items) - 1):
             return
         if idx == 0:
+            if _refuse(stdscr, disk, "mkpart"):
+                continue
+            table = menu(stdscr, "Partition table type",
+                         [("gpt", ""), ("msdos", "")], True)
+            if table < 0:
+                continue
             start = text_input(stdscr, "Start (e.g. 1MiB):", True)
             if not start:
                 continue
@@ -120,18 +165,23 @@ def _disk_actions(stdscr, ctx: ModuleContext, disk: str) -> None:
             if not end:
                 continue
             fstype = menu(stdscr, "Filesystem type",
-                          [(f, "") for f in FSTYPES] + [("Back", "")], True)
-            if fstype >= 0 and fstype < len(FSTYPES):
+                          [(f, "") for f in MKPART_FSTYPES] + [("Back", "")], True)
+            if fstype >= 0 and fstype < len(MKPART_FSTYPES):
                 run_operation(stdscr, ctx, "parted_mkpart",
-                              {"device": disk, "table": "gpt", "start": start, "end": end,
-                               "fstype": FSTYPES[fstype] if FSTYPES[fstype] != "linux-swap" else "linux-swap"},
+                              {"device": disk, "table": ["gpt", "msdos"][table],
+                               "start": start, "end": end,
+                               "fstype": MKPART_FSTYPES[fstype]},
                               True)
         elif idx == 1:
+            if _refuse(stdscr, disk, "mklabel"):
+                continue
             label = menu(stdscr, "Partition table type", [("gpt", ""), ("msdos", "")], True)
             if label >= 0:
                 run_operation(stdscr, ctx, "parted_mklabel",
                               {"device": disk, "label": ["gpt", "msdos"][label]}, True)
         elif idx == 2:
+            if _refuse(stdscr, disk, "wipefs"):
+                continue
             if confirm(stdscr, f"Wipe all filesystem signatures on {disk}?", True):
                 run_operation(stdscr, ctx, "wipefs", {"device": disk}, True)
         elif idx == 3:

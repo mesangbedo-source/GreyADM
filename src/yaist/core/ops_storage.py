@@ -5,11 +5,22 @@ from __future__ import annotations
 import os
 import re
 
+from yaist.core import storage_safety
 from yaist.core.ops import (Cmd, Ephemeral, FileEdit, Prepared, register)
 from yaist.core.util import (
     ValidationError, safe_read, v_choice, v_device, v_iface, v_int,
     v_mountpoint, v_name, v_no_shell_meta, v_opt, v_req,
 )
+
+
+def _part_path(dev: str, num) -> str:
+    """Partition device path for a disk + partition number.
+
+    Names ending in a digit (nvme0n1, mmcblk0, loop0) take a 'p' separator
+    (nvme0n1p1); letter-ending names (vda, sdb) do not (vda1, sdb1).
+    """
+    dev = str(dev)
+    return f"{dev}p{num}" if dev[-1].isdigit() else f"{dev}{num}"
 
 FSTYPES = ("ext2", "ext3", "ext4", "xfs", "btrfs", "vfat", "ntfs", "ntfs3",
            "f2fs", "jfs", "reiserfs", "swap", "exfat")
@@ -123,7 +134,7 @@ def op_partprobe(a):
 def op_parted_mklabel(a):
     dev = v_device(v_req(a, "device"))
     label = v_choice(v_req(a, "label"), ("gpt", "msdos", "loop"), "partition table type")
-    _assert_not_mounted(dev, "disk")
+    storage_safety.assert_destructive_safe(dev, "mklabel")
     return Prepared("parted_mklabel", a, f"Create {label} partition table on {dev}",
                     [Cmd(["parted", "-s", dev, "mklabel", label])],
                     irreversible=True, rollback_hint="Partition table cannot be restored without a backup.")
@@ -132,6 +143,7 @@ def op_parted_mklabel(a):
 @register("parted_mkpart")
 def op_parted_mkpart(a):
     dev = v_device(v_req(a, "device"))
+    storage_safety.assert_destructive_safe(dev, "mkpart")
     table = v_choice(v_opt(a, "table", "gpt"), ("gpt", "msdos"), "table type")
     start = v_req(a, "start", 32)
     end = v_req(a, "end", 32)
@@ -159,7 +171,7 @@ def op_parted_mkpart(a):
 def op_parted_rm(a):
     dev = v_device(v_req(a, "device"))
     num = v_int(v_req(a, "partition"), "partition number", 1, 128)
-    _assert_not_mounted(f"{dev}{num}" if dev[-1].isdigit() else f"{dev}p{num}", "partition")
+    storage_safety.assert_destructive_safe(_part_path(dev, num), "rm")
     return Prepared("parted_rm", a, f"Delete partition {num} on {dev}",
                     [Cmd(["parted", "-s", dev, "rm", str(num)]), Cmd(["partprobe", dev])],
                     irreversible=True, rollback_hint="Data on the partition is lost; restore from backup.")
@@ -169,6 +181,7 @@ def op_parted_rm(a):
 def op_parted_resizepart(a):
     dev = v_device(v_req(a, "device"))
     num = v_int(v_req(a, "partition"), "partition number", 1, 128)
+    storage_safety.assert_destructive_safe(_part_path(dev, num), "resizepart")
     end = v_req(a, "end", 32)
     if not re.match(r"^[0-9]+(?:\.[0-9]+)?(?:B|K|M|G|T|%|KiB|MiB|GiB|TiB)?$", end, re.I):
         raise ValidationError(f"invalid end: {end!r}")
@@ -182,6 +195,7 @@ def op_parted_resizepart(a):
 def op_parted_set_flag(a):
     dev = v_device(v_req(a, "device"))
     num = v_int(v_req(a, "partition"), "partition number", 1, 128)
+    storage_safety.assert_destructive_safe(_part_path(dev, num), "set flag")
     flag = v_choice(v_req(a, "flag"), ("boot", "esp", "legacy_boot", "raid", "lvm",
                                        "swap", "hidden", "msftdata", "bios_grub"),
                     "partition flag")
@@ -204,7 +218,7 @@ def op_parted_name(a):
 @register("wipefs", irreversible=True)
 def op_wipefs(a):
     dev = v_device(v_req(a, "device"))
-    _assert_not_mounted(dev)
+    storage_safety.assert_destructive_safe(dev, "wipefs")
     return Prepared("wipefs", a, f"Erase filesystem signatures on {dev}",
                     [Cmd(["wipefs", "-a", dev])], irreversible=True,
                     rollback_hint="Signatures are destroyed; filesystem may be unrecoverable.")
@@ -214,7 +228,7 @@ def op_wipefs(a):
 def op_mkfs(a):
     dev = v_device(v_req(a, "device"))
     fstype = v_choice(v_req(a, "fstype"), FSTYPES, "filesystem type")
-    _assert_not_mounted(dev)
+    storage_safety.assert_destructive_safe(dev, "mkfs")
     label = v_opt(a, "label", "", 32)
     if label and not re.match(r"^[A-Za-z0-9_.-]+$", label):
         raise ValidationError(f"invalid filesystem label: {label!r}")
@@ -418,7 +432,7 @@ def _lv_pathname(name):
 @register("pvcreate")
 def op_pvcreate(a):
     dev = v_device(v_req(a, "device"))
-    _assert_not_mounted(dev)
+    storage_safety.assert_destructive_safe(dev, "pvcreate")
     return Prepared("pvcreate", a, f"Initialize {dev} as LVM physical volume",
                     [Cmd(["pvcreate", dev])], irreversible=True,
                     rollback_hint="pvremove restores PV metadata only; data is lost.")
@@ -576,7 +590,7 @@ def op_mdadm_create(a):
         raise ValidationError("member list must contain at least raid_devices entries")
     members = [v_device(str(d)) for d in members]
     for m in members:
-        _assert_not_mounted(m)
+        storage_safety.assert_destructive_safe(m, "mdadm create")
     argv = ["mdadm", "--create", dev, "--run", f"--level={level}", f"--raid-devices={n}"]
     if a.get("metadata"):
         meta = v_choice(str(a["metadata"]), ("0.90", "1.0", "1.1", "1.2", "default"), "metadata")
@@ -660,6 +674,7 @@ def op_mdadm_grow(a):
 @register("mdadm_zero_superblock", irreversible=True)
 def op_mdadm_zero(a):
     dev = v_device(v_req(a, "device"))
+    storage_safety.assert_destructive_safe(dev, "zero-superblock")
     return Prepared("mdadm_zero_superblock", a, f"Erase MD superblock on {dev}",
                     [Cmd(["mdadm", "--zero-superblock", dev])], irreversible=True)
 
@@ -676,7 +691,7 @@ def _luks_secret(a, key="passphrase"):
 @register("luks_format", irreversible=True, secret_keys=("passphrase",))
 def op_luks_format(a):
     dev = v_device(v_req(a, "device"))
-    _assert_not_mounted(dev)
+    storage_safety.assert_destructive_safe(dev, "luksFormat")
     ver = v_choice(v_opt(a, "luks_version", "luks2"), ("luks1", "luks2"), "LUKS version")
     pw = _luks_secret(a)
     argv = ["cryptsetup", "luksFormat", "--batch-mode", "--type", ver, "--key-file", "-"]
@@ -947,6 +962,7 @@ def op_zpool_offline(a):
 @register("zpool_labelclear", irreversible=True)
 def op_zpool_labelclear(a):
     dev = v_device(v_req(a, "device"))
+    storage_safety.assert_destructive_safe(dev, "labelclear")
     return Prepared("zpool_labelclear", a, f"Clear ZFS label on {dev}",
                     [Cmd(["zpool", "labelclear", "-f", dev])], irreversible=True)
 
