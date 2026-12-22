@@ -3,13 +3,16 @@
 Uses `iostat -x` (sysstat).  Strictly read-only — the op samples device
 I/O counters and never touches data.  The first iostat report is the
 since-boot average; the UI shows all reports so the user can compare.
+
+Menu-first: the menu draws immediately and sampling runs on selection,
+so the module opens instantly and never blocks the UI on entry.
 """
 from __future__ import annotations
 
 import json
 
 from yaist.modules import register_module
-from yaist.modules.base import ModuleContext, have, message_box
+from yaist.modules.base import ModuleContext, have, menu, message_box
 
 
 def _sample(ctx: ModuleContext, interval: int, count: int):
@@ -31,17 +34,25 @@ def _sample(ctx: ModuleContext, interval: int, count: int):
 
 def run_perf(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
-    if not have("iostat"):
-        message_box(ctx.stdscr, "Storage Performance",
-                    ["iostat not found — install sysstat"], colors_ok)
-        return
-    lines, err = _sample(ctx, 2, 3)
-    if err and len(lines) == 1:
-        message_box(ctx.stdscr, "Storage Performance", lines, colors_ok)
-        return
-    header = ["iostat -x (2s x 3 reports) — last report is the delta;",
-              "first report averages since boot.", ""]
-    message_box(ctx.stdscr, "Storage Performance", header + lines, colors_ok)
+    while True:
+        items = [("Sample I/O statistics",
+                  "iostat -x, 2s x 3 reports (read-only)"),
+                 ("Back", "")]
+        idx = menu(ctx.stdscr, "Storage Performance", items, colors_ok)
+        if idx in (-1, 1):
+            return
+        if not have("iostat"):
+            message_box(ctx.stdscr, "Storage Performance",
+                        ["iostat not found — install sysstat"], colors_ok)
+            continue
+        lines, err = _sample(ctx, 2, 3)
+        if err and len(lines) == 1:
+            message_box(ctx.stdscr, "Storage Performance", lines, colors_ok)
+            continue
+        header = ["iostat -x (2s x 3 reports) — last report is the delta;",
+                  "first report averages since boot.", ""]
+        message_box(ctx.stdscr, "Storage Performance", header + lines,
+                    colors_ok)
 
 
 register_module("perf", "Storage", "Storage Performance",
