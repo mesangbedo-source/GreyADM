@@ -28,24 +28,24 @@ class MkfsOpTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_ext4_argv(self):
-        p = _prep("mkfs", {"device": "/dev/vdb1", "fstype": "ext4"})
-        self.assertEqual(_argv(p), ["mkfs.ext4", "-F", "/dev/vdb1"])
+        p = _prep("mkfs", {"device": "/dev/disk/by-id/ata-YAISTEST1-part1", "fstype": "ext4"})
+        self.assertEqual(_argv(p), ["mkfs.ext4", "-F", "/dev/disk/by-id/ata-YAISTEST1-part1"])
         self.assertTrue(p.irreversible)
 
     def test_label(self):
-        p = _prep("mkfs", {"device": "/dev/vdb1", "fstype": "ext4",
+        p = _prep("mkfs", {"device": "/dev/disk/by-id/ata-YAISTEST1-part1", "fstype": "ext4",
                            "label": "data"})
         self.assertEqual(_argv(p), ["mkfs.ext4", "-F", "-L", "data",
-                                    "/dev/vdb1"])
+                                    "/dev/disk/by-id/ata-YAISTEST1-part1"])
 
     def test_bad_label_rejected(self):
         with self.assertRaises(ValidationError):
-            _prep("mkfs", {"device": "/dev/vdb1", "fstype": "ext4",
+            _prep("mkfs", {"device": "/dev/disk/by-id/ata-YAISTEST1-part1", "fstype": "ext4",
                            "label": "bad;label"})
 
     def test_swap(self):
-        p = _prep("mkfs", {"device": "/dev/vdb2", "fstype": "swap"})
-        self.assertEqual(_argv(p), ["mkswap", "/dev/vdb2"])
+        p = _prep("mkfs", {"device": "/dev/disk/by-id/ata-YAISTEST1-part2", "fstype": "swap"})
+        self.assertEqual(_argv(p), ["mkswap", "/dev/disk/by-id/ata-YAISTEST1-part2"])
 
     def test_os_disk_guarded(self):
         with self.assertRaises(ValidationError):
@@ -58,8 +58,8 @@ class MountOpTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_mount_argv(self):
-        p = _prep("mount", {"source": "/dev/vdb1", "target": "/mnt/data"})
-        self.assertEqual(_argv(p), ["mount", "/dev/vdb1", "/mnt/data"])
+        p = _prep("mount", {"source": "/dev/disk/by-id/ata-YAISTEST1-part1", "target": "/mnt/data"})
+        self.assertEqual(_argv(p), ["mount", "/dev/disk/by-id/ata-YAISTEST1-part1", "/mnt/data"])
         self.assertIn("/mnt/data", p.mkdirs)
 
     def test_mount_uuid_source(self):
@@ -76,8 +76,8 @@ class MountOpTests(unittest.TestCase):
         self.assertEqual(_argv(p), ["umount", "/mnt/data"])
 
     def test_umount_source_device(self):
-        p = _prep("umount", {"source": "/dev/vdb1"})
-        self.assertEqual(_argv(p), ["umount", "/dev/vdb1"])
+        p = _prep("umount", {"source": "/dev/disk/by-id/ata-YAISTEST1-part1"})
+        self.assertEqual(_argv(p), ["umount", "/dev/disk/by-id/ata-YAISTEST1-part1"])
 
 
 class FstabOpTests(unittest.TestCase):
@@ -109,13 +109,13 @@ class LvmOpTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_pvcreate(self):
-        p = _prep("pvcreate", {"device": "/dev/vdb"})
-        self.assertEqual(_argv(p), ["pvcreate", "/dev/vdb"])
+        p = _prep("pvcreate", {"device": "/dev/disk/by-id/ata-YAISTEST1"})
+        self.assertEqual(_argv(p), ["pvcreate", "/dev/disk/by-id/ata-YAISTEST1"])
         self.assertTrue(p.irreversible)
 
     def test_vgcreate(self):
-        p = _prep("vgcreate", {"vg": "vg0", "devices": ["/dev/vdb"]})
-        self.assertEqual(_argv(p), ["vgcreate", "vg0", "/dev/vdb"])
+        p = _prep("vgcreate", {"vg": "vg0", "devices": ["/dev/disk/by-id/ata-YAISTEST1"]})
+        self.assertEqual(_argv(p), ["vgcreate", "vg0", "/dev/disk/by-id/ata-YAISTEST1"])
 
     def test_lvcreate_linear(self):
         p = _prep("lvcreate", {"vg": "vg0", "name": "lv0", "size": "10G"})
@@ -144,26 +144,26 @@ class MdOpTests(unittest.TestCase):
     def test_mdadm_create_raid1(self):
         p = _prep("mdadm_create", {"device": "/dev/md0", "level": "raid1",
                                    "raid_devices": 2,
-                                   "devices": ["/dev/vdb", "/dev/vdc"]})
+                                   "devices": ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2"]})
         argv = _argv(p)
         self.assertEqual(argv[:5], ["mdadm", "--create", "/dev/md0", "--run",
                                     "--level=raid1"])
         self.assertIn("--raid-devices=2", argv)
-        self.assertIn("/dev/vdb", argv)
-        self.assertIn("/dev/vdc", argv)
+        self.assertIn("/dev/disk/by-id/ata-YAISTEST1", argv)
+        self.assertIn("/dev/disk/by-id/ata-YAISTEST2", argv)
         self.assertTrue(p.irreversible)
 
     def test_mdadm_create_too_few_members(self):
         with self.assertRaises(ValidationError):
             _prep("mdadm_create", {"device": "/dev/md0", "level": "raid1",
                                    "raid_devices": 2,
-                                   "devices": ["/dev/vdb"]})
+                                   "devices": ["/dev/disk/by-id/ata-YAISTEST1"]})
 
     def test_mdadm_create_os_member_guarded(self):
         with self.assertRaises(ValidationError):
             _prep("mdadm_create", {"device": "/dev/md0", "level": "raid1",
                                    "raid_devices": 2,
-                                   "devices": ["/dev/vda", "/dev/vdb"]})
+                                   "devices": ["/dev/vda", "/dev/disk/by-id/ata-YAISTEST1"]})
 
     def test_mdadm_grow(self):
         p = _prep("mdadm_grow", {"device": "/dev/md0", "raid_devices": 3})
@@ -192,7 +192,7 @@ class TraversalGuardTests(unittest.TestCase):
 
     def test_valid_paths_still_ok(self):
         from yaist.core.util import v_device, v_mountpoint
-        self.assertEqual(v_device("/dev/vdb1"), "/dev/vdb1")
+        self.assertEqual(v_device("/dev/disk/by-id/ata-YAISTEST1-part1"), "/dev/disk/by-id/ata-YAISTEST1-part1")
         self.assertEqual(v_device("/dev/mapper/vg-lv"), "/dev/mapper/vg-lv")
         self.assertEqual(v_mountpoint("/mnt/data"), "/mnt/data")
         self.assertEqual(v_mountpoint("/"), "/")

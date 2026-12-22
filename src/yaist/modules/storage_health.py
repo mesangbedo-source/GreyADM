@@ -103,15 +103,21 @@ def run_health(ctx: ModuleContext) -> None:
                      "may still work."], colors_ok)
         return
     disks = _disks_snapshot(ctx).get("disks", [])
-    items = [(d["path"], f"{d.get('model') or '?'} "
-                         f"{fmt_bytes(d.get('size'))}") for d in disks]
+    items = []
+    for d in disks:
+        desc = f"{d.get('model') or '?'} {fmt_bytes(d.get('size'))}"
+        # Hard rule: target disks by stable ID, never by kernel letter.
+        if not d.get("byid_path"):
+            desc += "  [no stable ID]"
+        items.append((d.get("byid_path") or d["path"], desc))
     items.append(("Back", ""))
     idx = menu(ctx.stdscr, "Disk Health", items, colors_ok)
     if idx in (-1, len(items) - 1):
         return
     if 0 <= idx < len(disks):
         d = disks[idx]
-        _device_menu(ctx, d["path"], d.get("model") or "", d.get("size"))
+        _device_menu(ctx, d.get("byid_path") or d["path"],
+                     d.get("model") or "", d.get("size"))
 
 
 register_module("health", "Storage", "Disk Health",

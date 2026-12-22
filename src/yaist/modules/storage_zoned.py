@@ -94,13 +94,15 @@ def run_zoned(ctx: ModuleContext) -> None:
                         [f"unavailable: {z.get('reason')}"], colors_ok)
             return
         devices = z.get("zoned", [])
-        items = [(d["device"], d["mode"]) for d in devices]
+        items = [(d.get("byid_path") or d["device"], d["mode"])
+                 for d in devices]
         items.append(("Back", ""))
         idx = menu(ctx.stdscr, "Zoned / SMR Storage", items, colors_ok)
         if idx in (-1, len(items) - 1):
             return
         if 0 <= idx < len(devices):
-            _device_menu(ctx, devices[idx]["device"], devices[idx]["mode"])
+            d = devices[idx]
+            _device_menu(ctx, d.get("byid_path") or d["device"], d["mode"])
 
 
 register_module("zoned", "Storage", "Zoned / SMR",

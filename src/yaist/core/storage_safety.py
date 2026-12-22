@@ -35,6 +35,19 @@ def _strip_dev(path: str) -> str:
     return m.group(1) if m else ""
 
 
+def _resolve(dev: str) -> str:
+    """Resolve /dev/disk/by-id|by-uuid symlinks to the real kernel node.
+
+    Stable IDs are symlinks; every downstream check works on kernel names.
+    """
+    if dev and dev.startswith("/dev/disk/by-"):
+        try:
+            return os.path.realpath(dev)
+        except OSError:
+            return dev
+    return dev
+
+
 def _src_device(source: str) -> str:
     """Extract the base device from a mount source, dropping [subvol] suffixes.
 
@@ -67,7 +80,7 @@ def parent_disk(name: str) -> str:
     ``vda2`` -> ``vda``; ``vda`` -> ``vda``; ``nvme0n1p1`` -> ``nvme0n1``.
     Uses sysfs first (no subprocess), lsblk as a fallback.
     """
-    base = _strip_dev(name) or (name or "").rsplit("/", 1)[-1]
+    base = _strip_dev(_resolve(name)) or (name or "").rsplit("/", 1)[-1]
     if not base:
         return ""
     syscls = f"/sys/class/block/{base}"
@@ -92,7 +105,7 @@ def parent_disk(name: str) -> str:
 
 
 def is_partition(name: str) -> bool:
-    base = _strip_dev(name) or (name or "").rsplit("/", 1)[-1]
+    base = _strip_dev(_resolve(name)) or (name or "").rsplit("/", 1)[-1]
     return os.path.exists(f"/sys/class/block/{base}/partition")
 
 
@@ -220,7 +233,7 @@ def protected_partitions() -> set[str]:
 
 
 def is_os_disk(name: str) -> bool:
-    n = _strip_dev(name) or (name or "")
+    n = _strip_dev(_resolve(name)) or (name or "")
     return parent_disk(n) in os_disks() or n in os_disks()
 
 
@@ -231,7 +244,7 @@ def is_protected(name: str) -> bool:
     the partition itself is mounted/swap/RAID. A whole disk is protected when
     it is an OS/boot disk or backs any mounted/swap device.
     """
-    n = _strip_dev(name) or (name or "")
+    n = _strip_dev(_resolve(name)) or (name or "")
     if not n:
         return False
     pd = parent_disk(n)
@@ -245,7 +258,7 @@ def is_protected(name: str) -> bool:
 
 def in_use(name: str) -> str:
     """Return a human reason if `name` is actively in use, else ''."""
-    n = _strip_dev(name) or (name or "")
+    n = _strip_dev(_resolve(name)) or (name or "")
     dev_path = f"/dev/{n}"
     if dev_path in mounted_devices():
         return "mounted"
@@ -266,7 +279,7 @@ def assert_destructive_safe(dev: str, op: str = "operation") -> None:
     """
     if not dev or not dev.startswith("/dev/"):
         return
-    n = _strip_dev(dev)
+    n = _strip_dev(_resolve(dev))
     if not n:
         return
     reason = in_use(n)
@@ -282,7 +295,7 @@ def assert_destructive_safe(dev: str, op: str = "operation") -> None:
 
 def describe_target(dev: str) -> dict:
     """Small read-only summary for TUI safety prompts (never raises)."""
-    n = _strip_dev(dev) or (dev or "")
+    n = _strip_dev(_resolve(dev)) or (dev or "")
     info = {"device": dev, "exists": os.path.exists(dev) if dev else False}
     try:
         info["parent_disk"] = parent_disk(n) if n else ""

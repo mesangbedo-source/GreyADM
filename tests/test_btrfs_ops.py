@@ -30,62 +30,64 @@ class BtrfsMkfsTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_single_device_default(self):
-        p = _prep("btrfs_mkfs", {"devices": "/dev/vdb"})
-        self.assertEqual(_argv(p), ["mkfs.btrfs", "/dev/vdb"])
+        p = _prep("btrfs_mkfs", {"devices": "/dev/disk/by-id/ata-YAISTEST1"})
+        self.assertEqual(_argv(p), ["mkfs.btrfs", "/dev/disk/by-id/ata-YAISTEST1"])
         self.assertTrue(p.irreversible)
 
     def test_multi_device_raid1(self):
         p = _prep("btrfs_mkfs",
-                  {"devices": ["/dev/vdb", "/dev/vdc"], "data_profile": "raid1"})
+                  {"devices": ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2"], "data_profile": "raid1"})
         self.assertEqual(_argv(p),
-                         ["mkfs.btrfs", "-d", "raid1", "/dev/vdb", "/dev/vdc"])
+                         ["mkfs.btrfs", "-d", "raid1", "/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2"])
 
     def test_data_and_metadata_profiles(self):
-        p = _prep("btrfs_mkfs", {"devices": ["/dev/vdb", "/dev/vdc", "/dev/vdd"],
+        p = _prep("btrfs_mkfs", {"devices": ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2", "/dev/disk/by-id/ata-YAISTEST3"],
                                  "data_profile": "raid5", "metadata_profile": "raid1"})
         self.assertEqual(_argv(p),
                          ["mkfs.btrfs", "-d", "raid5", "-m", "raid1",
-                          "/dev/vdb", "/dev/vdc", "/dev/vdd"])
+                          "/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2", "/dev/disk/by-id/ata-YAISTEST3"])
 
     def test_raid1c4_needs_four(self):
-        p = _prep("btrfs_mkfs", {"devices": ["/dev/vd" + c for c in "bcde"],
+        p = _prep("btrfs_mkfs", {"devices": ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2",
+                             "/dev/disk/by-id/ata-YAISTEST3",
+                             "/dev/disk/by-id/ata-YAISTEST4"],
                                  "data_profile": "raid1c4"})
         self.assertIn("-d", _argv(p))
-        self.assertEqual(_argv(p)[-4:], ["/dev/vdb", "/dev/vdc", "/dev/vdd", "/dev/vde"])
+        self.assertEqual(_argv(p)[-4:], ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2", "/dev/disk/by-id/ata-YAISTEST3", "/dev/disk/by-id/ata-YAISTEST4"])
 
     def test_mixed_flag(self):
-        p = _prep("btrfs_mkfs", {"devices": ["/dev/vdb", "/dev/vdc"], "mixed": True})
-        self.assertEqual(_argv(p), ["mkfs.btrfs", "--mixed", "/dev/vdb", "/dev/vdc"])
+        p = _prep("btrfs_mkfs", {"devices": ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2"], "mixed": True})
+        self.assertEqual(_argv(p), ["mkfs.btrfs", "--mixed", "/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2"])
 
     def test_label_nodesize_sectorsize_force(self):
-        p = _prep("btrfs_mkfs", {"devices": "/dev/vdb", "label": "my fs",
+        p = _prep("btrfs_mkfs", {"devices": "/dev/disk/by-id/ata-YAISTEST1", "label": "my fs",
                                  "nodesize": "16K", "sectorsize": "4K", "force": True})
         self.assertEqual(_argv(p),
                          ["mkfs.btrfs", "-f", "-L", "my fs", "-n", "16K", "-s", "4K",
-                          "/dev/vdb"])
+                          "/dev/disk/by-id/ata-YAISTEST1"])
 
     def test_raid1c3_min_three(self):
         with self.assertRaises(ValidationError):
-            _prep("btrfs_mkfs", {"devices": ["/dev/vdb", "/dev/vdc"],
+            _prep("btrfs_mkfs", {"devices": ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2"],
                                  "data_profile": "raid1c3"})
 
     def test_raid6_min_three(self):
         with self.assertRaises(ValidationError):
-            _prep("btrfs_mkfs", {"devices": ["/dev/vdb", "/dev/vdc"],
+            _prep("btrfs_mkfs", {"devices": ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2"],
                                  "data_profile": "raid6"})
 
     def test_mixed_conflicts_with_profile(self):
         with self.assertRaises(ValidationError):
-            _prep("btrfs_mkfs", {"devices": ["/dev/vdb", "/dev/vdc"],
+            _prep("btrfs_mkfs", {"devices": ["/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2"],
                                  "mixed": True, "data_profile": "raid1"})
 
     def test_bad_profile_rejected(self):
         with self.assertRaises(ValidationError):
-            _prep("btrfs_mkfs", {"devices": "/dev/vdb", "data_profile": "bogus"})
+            _prep("btrfs_mkfs", {"devices": "/dev/disk/by-id/ata-YAISTEST1", "data_profile": "bogus"})
 
     def test_bad_nodesize_rejected(self):
         with self.assertRaises(ValidationError):
-            _prep("btrfs_mkfs", {"devices": "/dev/vdb", "nodesize": "99K"})
+            _prep("btrfs_mkfs", {"devices": "/dev/disk/by-id/ata-YAISTEST1", "nodesize": "99K"})
 
     def test_empty_devices_rejected(self):
         with self.assertRaises(ValidationError):
@@ -108,35 +110,35 @@ class BtrfsDeviceReplaceTests(unittest.TestCase):
 
     def test_argv(self):
         p = _prep("btrfs_device_replace",
-                  {"path": "/mnt/b", "old_device": "/dev/vdb", "new_device": "/dev/vdc"})
+                  {"path": "/mnt/b", "old_device": "/dev/disk/by-id/ata-YAISTEST1", "new_device": "/dev/disk/by-id/ata-YAISTEST2"})
         self.assertEqual(_argv(p),
-                         ["btrfs", "replace", "start", "/dev/vdb", "/dev/vdc", "/mnt/b"])
+                         ["btrfs", "replace", "start", "/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2", "/mnt/b"])
         self.assertFalse(p.irreversible)  # cancelable while running
 
     def test_force_flag(self):
         p = _prep("btrfs_device_replace",
-                  {"path": "/mnt/b", "old_device": "/dev/vdb", "new_device": "/dev/vdc",
+                  {"path": "/mnt/b", "old_device": "/dev/disk/by-id/ata-YAISTEST1", "new_device": "/dev/disk/by-id/ata-YAISTEST2",
                    "force": True})
         self.assertEqual(_argv(p),
-                         ["btrfs", "replace", "start", "-f", "/dev/vdb", "/dev/vdc",
+                         ["btrfs", "replace", "start", "-f", "/dev/disk/by-id/ata-YAISTEST1", "/dev/disk/by-id/ata-YAISTEST2",
                           "/mnt/b"])
 
     def test_old_equals_new_rejected(self):
         with self.assertRaises(ValidationError):
             _prep("btrfs_device_replace",
-                  {"path": "/mnt/b", "old_device": "/dev/vdb", "new_device": "/dev/vdb"})
+                  {"path": "/mnt/b", "old_device": "/dev/disk/by-id/ata-YAISTEST1", "new_device": "/dev/disk/by-id/ata-YAISTEST1"})
 
     def test_new_device_guarded(self):
         # the *target* device is safety-checked (old is by definition mounted)
         with self.assertRaises(ValidationError):
             _prep("btrfs_device_replace",
-                  {"path": "/mnt/b", "old_device": "/dev/vdb", "new_device": "/dev/vda"})
+                  {"path": "/mnt/b", "old_device": "/dev/disk/by-id/ata-YAISTEST1", "new_device": "/dev/vda"})
 
     def test_traversal_path_rejected(self):
         with self.assertRaises(ValidationError):
             _prep("btrfs_device_replace",
-                  {"path": "/mnt/../../etc", "old_device": "/dev/vdb",
-                   "new_device": "/dev/vdc"})
+                  {"path": "/mnt/../../etc", "old_device": "/dev/disk/by-id/ata-YAISTEST1",
+                   "new_device": "/dev/disk/by-id/ata-YAISTEST2"})
 
 
 class BtrfsSubvolumeListTests(unittest.TestCase):
@@ -207,14 +209,14 @@ class ReplicationOpTests(unittest.TestCase):
                                     "destination": "/mnt/recv"})
 
     def test_restore_argv(self):
-        p = _prep("btrfs_restore", {"device": "/dev/vdb",
+        p = _prep("btrfs_restore", {"device": "/dev/disk/by-id/ata-YAISTEST1",
                                     "destination": "/tmp/recovered"})
-        self.assertEqual(_argv(p), ["btrfs", "restore", "/dev/vdb",
+        self.assertEqual(_argv(p), ["btrfs", "restore", "/dev/disk/by-id/ata-YAISTEST1",
                                     "/tmp/recovered"])
         self.assertFalse(p.irreversible)  # source device is only read
 
     def test_restore_makes_dest_dir(self):
-        p = _prep("btrfs_restore", {"device": "/dev/vdb",
+        p = _prep("btrfs_restore", {"device": "/dev/disk/by-id/ata-YAISTEST1",
                                     "destination": "/tmp/recovered"})
         self.assertIn("/tmp/recovered", p.mkdirs)
 

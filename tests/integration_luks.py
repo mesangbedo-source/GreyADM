@@ -43,6 +43,23 @@ PW_BETA = "T3st-LUKS-Beta-7c1?"
 PW_GAMMA = "T3st-LUKS-Gamma-5d8$"
 
 
+def _stable(dev: str) -> str:
+    """Resolve a kernel letter to its udev by-id stable reference.
+
+    Hard rule: disk manipulation targets stable disk IDs, never kernel
+    letters.  Skips the test when the target has no by-id link.
+    """
+    if not dev or dev.startswith("/dev/disk/by-"):
+        return dev
+    from yaist.core import storage_ids
+    real = os.path.realpath(dev)
+    links = storage_ids.link_map()
+    if real in links:
+        return storage_ids.byid_link_path(links[real])
+    raise unittest.SkipTest(
+        f"{dev}: no by-id stable link — hard rule requires stable IDs")
+
+
 def _sh(argv):
     p = subprocess.run(argv, capture_output=True, text=True)
     return p.returncode, p.stdout, p.stderr
@@ -75,7 +92,9 @@ def _slots(dump: str):
 class LuksLifecycleIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        global DISK
         from yaist.core import storage_safety
+        DISK = _stable(DISK)
         # refuse OS/boot disks, mounted, swap, MD/dm sources
         storage_safety.assert_destructive_safe(DISK, "luks integration test")
         if _sudo("blkid", DISK)[0] != 2:

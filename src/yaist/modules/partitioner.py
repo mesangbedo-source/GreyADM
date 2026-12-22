@@ -85,12 +85,38 @@ def _select_disk(ctx) -> str | None:
         # Make protection visible before the user picks a disk.
         if storage_safety.is_protected(disk["path"]):
             desc = (desc + "  [PROTECTED — OS/mounted disk]").strip()
-        items.append((disk["path"], desc))
+        # Hard rule: manipulate by stable disk ID, never by kernel letter.
+        if not disk.get("byid_path"):
+            desc = (desc + "  [no stable ID — manipulation disabled]").strip()
+        ref = disk.get("byid_path") or disk["path"]
+        items.append((ref, desc))
     idx = search_menu(ctx.stdscr, "Select disk", items, True)
     return items[idx][0] if idx >= 0 else None
 
 
-def _partition_actions(stdscr, ctx: ModuleContext, disk: str, partname: str) -> None:
+def _stable_ref(ctx, value: str) -> str | None:
+    """Map a user-entered device (kernel letter or stable ID) to its stable
+    disk ID; None when the object has no stable ID (hard rule: refuse)."""
+    value = (value or "").strip()
+    if value.startswith("/dev/disk/by-"):
+        return value
+    d = _disks(ctx) or {}
+    for disk in d.get("disks", []):
+        if value in (disk.get("byid_path"), disk["path"],
+                     f"/dev/{disk.get('name')}"):
+            return disk.get("byid_path")
+        for p in disk.get("partitions", []):
+            if value in (p.get("byid_path"), p["path"],
+                         f"/dev/{p.get('name')}"):
+                return p.get("byid_path")
+    return None
+
+
+def _partition_actions(stdscr, ctx: ModuleContext, disk: str, partname: str,
+                       pref: str = "") -> None:
+    # pref: stable disk ID of the partition (hard-rule target); falls back to
+    # the kernel path only for emulated/ID-less devices, which the ops then
+    # refuse unless emulated.
     while True:
         items = [
             ("Resize", "Change end position (parted resizepart)"),
@@ -113,7 +139,7 @@ def _partition_actions(stdscr, ctx: ModuleContext, disk: str, partname: str) -> 
                               {"device": disk, "partition": int(re.sub(r"\D", "", partname)),
                                "end": end}, True)
         elif idx == 1:
-            pdev = f"/dev/{partname}"
+            pdev = pref or f"/dev/{partname}"
             if _refuse(stdscr, pdev, "delete partition"):
                 return
             if confirm(stdscr, f"Delete partition {partname} on {disk}? This is irreversible.", True):
@@ -136,18 +162,18 @@ def _partition_actions(stdscr, ctx: ModuleContext, disk: str, partname: str) -> 
                               {"device": disk, "partition": int(re.sub(r"\D", "", partname)),
                                "name": name}, True)
         elif idx == 4:
-            _mkfs_flow(stdscr, ctx, f"/dev/{partname}")
+            _mkfs_flow(stdscr, ctx, pref or f"/dev/{partname}")
         elif idx == 5:
             target = text_input(stdscr, "Mount target directory:", True,
                                 f"/mnt/{partname}")
             if target:
                 run_operation(stdscr, ctx, "mount",
-                              {"source": f"/dev/{partname}", "target": target}, True)
+                              {"source": pref or f"/dev/{partname}", "target": target}, True)
         elif idx == 6:
             run_operation(stdscr, ctx, "umount",
-                          {"source": f"/dev/{partname}"}, True)
+                          {"source": pref or f"/dev/{partname}"}, True)
         elif idx == 7:
-            _fstab_flow(stdscr, ctx, f"/dev/{partname}", partname)
+            _fstab_flow(stdscr, ctx, pref or f"/dev/{partname}", partname)
 
 
 MKFS_FSTYPES = ("ext4", "xfs", "btrfs", "vfat", "swap")
@@ -176,8 +202,6 @@ def _fstab_flow(stdscr, ctx: ModuleContext, dev: str, partname: str) -> None:
     uuid = None
     fstype = None
     for disk in d.get("disks", []):
-        if disk["path"] != dev.rsplit("/", 1)[0]:
-            continue
         for p in disk.get("partitions", []):
             if p.get("name") == partname:
                 uuid = p.get("uuid")
@@ -196,9 +220,13 @@ def _fstab_flow(stdscr, ctx: ModuleContext, dev: str, partname: str) -> None:
 def _disk_actions(stdscr, ctx: ModuleContext, disk: str) -> None:
     while True:
         d = _disks(ctx)
-        diskinfo = next((x for x in (d or {}).get("disks", []) if x["path"] == disk), {})
+        diskinfo = next((x for x in (d or {}).get("disks", [])
+                         if x["path"] == os.path.realpath(disk)
+                         or x.get("byid_path") == disk), {})
         parts = diskinfo.get("partitions", [])
-        partitems = [(p.get("name") or "", f"{fmt_bytes(p.get('size'))} {p.get('fstype') or ''}")
+        partitems = [(p.get("name") or "",
+                      f"{fmt_bytes(p.get('size'))} {p.get('fstype') or ''}",
+                      p.get("byid_path") or p.get("path") or "")
                      for p in parts]
         items = [
             ("Create partition", "mkpart (GPT or MBR)"),
@@ -250,6 +278,15 @@ def _disk_actions(stdscr, ctx: ModuleContext, disk: str) -> None:
             fs = menu(stdscr, "Filesystem type to grow", [("ext4", ""), ("xfs", ""), ("btrfs", "")], True)
             if fs >= 0:
                 dev = text_input(stdscr, "Device or mountpoint to grow:", True)
+                if dev and dev.startswith("/dev/"):
+                    ref = _stable_ref(ctx, dev)
+                    if not ref:
+                        message_box(stdscr, "Operation refused",
+                                    [f"{dev} has no stable disk ID — the hard "
+                                     f"rule refuses kernel-letter targets."], True)
+                        dev = ""
+                    else:
+                        dev = ref
                 if dev:
                     run_operation(stdscr, ctx, "fs_resize",
                                   {"device": dev, "fstype": ["ext4", "xfs", "btrfs"][fs],
@@ -259,7 +296,8 @@ def _disk_actions(stdscr, ctx: ModuleContext, disk: str) -> None:
         else:
             pi = idx - 5
             if 0 <= pi < len(partitems):
-                _partition_actions(stdscr, ctx, disk, partitems[pi][0])
+                _partition_actions(stdscr, ctx, disk, partitems[pi][0],
+                                   partitems[pi][2])
 
 
 def _lvm_table(ctx):
@@ -399,10 +437,23 @@ def _raid_actions(stdscr, ctx: ModuleContext) -> None:
             members = text_input(stdscr,
                                  "Member devices (space-separated):", True)
             if n and members:
-                run_operation(stdscr, ctx, "mdadm_create",
-                              {"device": dev, "level": MD_LEVELS_UI[lvl],
-                               "raid_devices": n,
-                               "devices": members.split()}, True)
+                refs = []
+                ok = True
+                for tok in members.split():
+                    ref = _stable_ref(ctx, tok)
+                    if not ref:
+                        message_box(stdscr, "Operation refused",
+                                    [f"{tok} has no stable disk ID — the hard "
+                                     f"rule refuses kernel-letter RAID members."],
+                                    True)
+                        ok = False
+                        break
+                    refs.append(ref)
+                if ok:
+                    run_operation(stdscr, ctx, "mdadm_create",
+                                  {"device": dev, "level": MD_LEVELS_UI[lvl],
+                                   "raid_devices": n,
+                                   "devices": refs}, True)
         elif idx == 2:
             dev = text_input(stdscr, "Array device (empty = scan all):", True)
             run_operation(stdscr, ctx, "mdadm_assemble",

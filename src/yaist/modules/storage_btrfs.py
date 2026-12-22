@@ -198,9 +198,13 @@ def _restore_flow(ctx: ModuleContext) -> None:
         message_box(ctx.stdscr, "Recover", ["disks probe unavailable"],
                     ctx._colors)
         return
-    items = [(disk["path"],
-              f"{fmt_bytes(disk.get('size'))} {disk.get('model') or ''}".strip())
-             for disk in d.get("disks", [])]
+    items = []
+    for disk in d.get("disks", []):
+        desc = f"{fmt_bytes(disk.get('size'))} {disk.get('model') or ''}".strip()
+        # Hard rule: target the disk by its stable ID, never by kernel letter.
+        if not disk.get("byid_path"):
+            desc += "  [no stable ID]"
+        items.append((disk.get("byid_path") or disk["path"], desc))
     items.append(("Back", ""))
     idx = search_menu(ctx.stdscr, "Device to recover FROM (read-only)", items,
                       ctx._colors)

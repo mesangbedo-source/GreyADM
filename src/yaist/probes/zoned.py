@@ -6,14 +6,18 @@ in the ops layer (zoned_report); this probe only inventories.
 
 Contract: collect() -> {
   "available": True,
-  "zoned": [{"device": "/dev/nullb0", "mode": "host-managed"}]
+  "zoned": [{"device": "/dev/nullb0", "mode": "host-managed",
+             "byid_path": "/dev/disk/by-id/..."|None}]
 }
-`available` is False only when /sys/block cannot be read.
+`available` is False only when /sys/block cannot be read.  `byid_path`
+carries the udev stable symlink when one exists (hard-rule target for
+manipulation); None for emulated/ID-less devices.
 """
 from __future__ import annotations
 
 import os
 
+from yaist.core import storage_ids
 from yaist.probes.base import unavailable
 
 _ZONED_MODES = ("host-managed", "host-aware")
@@ -24,6 +28,7 @@ def collect() -> dict:
         entries = sorted(os.listdir("/sys/block"))
     except OSError as e:
         return unavailable(f"cannot read /sys/block: {e}")
+    byids = storage_ids.link_map()
     zoned: list[dict] = []
     for name in entries:
         path = f"/sys/block/{name}/queue/zoned"
@@ -33,5 +38,9 @@ def collect() -> dict:
         except OSError:
             continue  # no zoned attribute (older kernel / non-block entry)
         if mode in _ZONED_MODES:
-            zoned.append({"device": f"/dev/{name}", "mode": mode})
+            dev = f"/dev/{name}"
+            link = byids.get(dev)
+            zoned.append({"device": dev, "mode": mode,
+                          "byid_path": storage_ids.byid_link_path(link)
+                          if link else None})
     return {"available": True, "zoned": zoned}

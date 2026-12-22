@@ -28,26 +28,26 @@ class SmartOpTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_info(self):
-        p = _prep("smart_info", {"device": "/dev/vdb"})
-        self.assertEqual(_argv(p), ["smartctl", "-i", "/dev/vdb"])
+        p = _prep("smart_info", {"device": "/dev/disk/by-id/ata-YAISTEST1"})
+        self.assertEqual(_argv(p), ["smartctl", "-i", "/dev/disk/by-id/ata-YAISTEST1"])
         self.assertFalse(p.irreversible)
 
     def test_health(self):
-        p = _prep("smart_health", {"device": "/dev/vdb"})
-        self.assertEqual(_argv(p), ["smartctl", "-H", "/dev/vdb"])
+        p = _prep("smart_health", {"device": "/dev/disk/by-id/ata-YAISTEST1"})
+        self.assertEqual(_argv(p), ["smartctl", "-H", "/dev/disk/by-id/ata-YAISTEST1"])
 
     def test_selftest_types(self):
         for t in ("short", "long", "conveyance"):
-            p = _prep("smart_selftest", {"device": "/dev/vdb", "action": t})
-            self.assertEqual(_argv(p), ["smartctl", "-t", t, "/dev/vdb"])
+            p = _prep("smart_selftest", {"device": "/dev/disk/by-id/ata-YAISTEST1", "action": t})
+            self.assertEqual(_argv(p), ["smartctl", "-t", t, "/dev/disk/by-id/ata-YAISTEST1"])
 
     def test_selftest_abort(self):
-        p = _prep("smart_selftest", {"device": "/dev/vdb", "action": "abort"})
-        self.assertEqual(_argv(p), ["smartctl", "-X", "/dev/vdb"])
+        p = _prep("smart_selftest", {"device": "/dev/disk/by-id/ata-YAISTEST1", "action": "abort"})
+        self.assertEqual(_argv(p), ["smartctl", "-X", "/dev/disk/by-id/ata-YAISTEST1"])
 
     def test_selftest_bad_action(self):
         with self.assertRaises(ValidationError):
-            _prep("smart_selftest", {"device": "/dev/vdb", "action": "bogus"})
+            _prep("smart_selftest", {"device": "/dev/disk/by-id/ata-YAISTEST1", "action": "bogus"})
 
 
 class BadblocksOpTests(unittest.TestCase):
@@ -56,13 +56,13 @@ class BadblocksOpTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_scan_argv(self):
-        p = _prep("badblocks_scan", {"device": "/dev/vdb"})
-        self.assertEqual(_argv(p), ["badblocks", "-v", "/dev/vdb"])
+        p = _prep("badblocks_scan", {"device": "/dev/disk/by-id/ata-YAISTEST1"})
+        self.assertEqual(_argv(p), ["badblocks", "-v", "/dev/disk/by-id/ata-YAISTEST1"])
         self.assertFalse(p.irreversible)
 
     def test_write_test_argv_and_flag(self):
-        p = _prep("badblocks_write_test", {"device": "/dev/vdb"})
-        self.assertEqual(_argv(p), ["badblocks", "-w", "-v", "/dev/vdb"])
+        p = _prep("badblocks_write_test", {"device": "/dev/disk/by-id/ata-YAISTEST1"})
+        self.assertEqual(_argv(p), ["badblocks", "-w", "-v", "/dev/disk/by-id/ata-YAISTEST1"])
         self.assertTrue(p.irreversible)
 
     def test_os_disk_guarded(self):

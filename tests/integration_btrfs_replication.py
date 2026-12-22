@@ -34,6 +34,23 @@ STREAM2 = "/tmp/yaist-btr-int-send2.img"
 PAYLOAD = "/tmp/yaist-btr-int-payload.bin"
 
 
+def _stable(dev: str) -> str:
+    """Resolve a kernel letter to its udev by-id stable reference.
+
+    Hard rule: disk manipulation targets stable disk IDs, never kernel
+    letters.  Skips the test when the target has no by-id link.
+    """
+    if not dev or dev.startswith("/dev/disk/by-"):
+        return dev
+    from yaist.core import storage_ids
+    real = os.path.realpath(dev)
+    links = storage_ids.link_map()
+    if real in links:
+        return storage_ids.byid_link_path(links[real])
+    raise unittest.SkipTest(
+        f"{dev}: no by-id stable link — hard rule requires stable IDs")
+
+
 def _sudo(*argv):
     p = subprocess.run(["sudo", "-n", *argv], capture_output=True, text=True)
     return p.returncode, p.stdout, p.stderr
@@ -52,7 +69,9 @@ def _yaist(op, args):
 class BtrfsReplicationIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        global SRC, DST
         from yaist.core import storage_safety
+        SRC, DST = _stable(SRC), _stable(DST)
         for dev in (SRC, DST):
             storage_safety.assert_destructive_safe(dev, "btrfs replication test")
             rc, out, _ = _sudo("blkid", dev)

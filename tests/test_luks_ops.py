@@ -29,22 +29,22 @@ class LuksFormatTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_argv_and_stdin_secret(self):
-        p = _prep("luks_format", {"device": "/dev/vdb", "passphrase": SECRET})
+        p = _prep("luks_format", {"device": "/dev/disk/by-id/ata-YAISTEST1", "passphrase": SECRET})
         self.assertEqual(p.actions[0].argv,
                          ["cryptsetup", "luksFormat", "--batch-mode",
-                          "--type", "luks2", "--key-file", "-", "/dev/vdb"])
+                          "--type", "luks2", "--key-file", "-", "/dev/disk/by-id/ata-YAISTEST1"])
         self.assertEqual(p.actions[0].stdin, SECRET)
         self.assertTrue(p.irreversible)
 
     def test_passphrase_never_in_preview(self):
-        p = _prep("luks_format", {"device": "/dev/vdb", "passphrase": SECRET})
+        p = _prep("luks_format", {"device": "/dev/disk/by-id/ata-YAISTEST1", "passphrase": SECRET})
         self.assertNotIn(SECRET, p.preview())
-        red = opsmod.redact_args({"device": "/dev/vdb", "passphrase": SECRET},
+        red = opsmod.redact_args({"device": "/dev/disk/by-id/ata-YAISTEST1", "passphrase": SECRET},
                                  p.secret_args)
         self.assertEqual(red["passphrase"], "<redacted>")
 
     def test_luks1_and_cipher(self):
-        p = _prep("luks_format", {"device": "/dev/vdb", "passphrase": SECRET,
+        p = _prep("luks_format", {"device": "/dev/disk/by-id/ata-YAISTEST1", "passphrase": SECRET,
                                   "luks_version": "luks1",
                                   "cipher": "aes-xts-plain64"})
         argv = p.actions[0].argv
@@ -53,7 +53,7 @@ class LuksFormatTests(unittest.TestCase):
 
     def test_missing_passphrase_rejected(self):
         with self.assertRaises(ValidationError):
-            _prep("luks_format", {"device": "/dev/vdb"})
+            _prep("luks_format", {"device": "/dev/disk/by-id/ata-YAISTEST1"})
 
     def test_os_disk_guarded(self):
         with self.assertRaises(ValidationError):
@@ -66,15 +66,15 @@ class LuksOpenCloseTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_open_with_passphrase_uses_stdin(self):
-        p = _prep("luks_open", {"device": "/dev/vdb", "name": "sec",
+        p = _prep("luks_open", {"device": "/dev/disk/by-id/ata-YAISTEST1", "name": "sec",
                                 "passphrase": SECRET})
         self.assertEqual(p.actions[0].argv,
                          ["cryptsetup", "open", "--key-file", "-",
-                          "/dev/vdb", "sec"])
+                          "/dev/disk/by-id/ata-YAISTEST1", "sec"])
         self.assertEqual(p.actions[0].stdin, SECRET)
 
     def test_open_with_keyfile(self):
-        p = _prep("luks_open", {"device": "/dev/vdb", "name": "sec",
+        p = _prep("luks_open", {"device": "/dev/disk/by-id/ata-YAISTEST1", "name": "sec",
                                 "keyfile": "/etc/luks/sec.key"})
         argv = p.actions[0].argv
         self.assertIn("--key-file", argv)
@@ -92,7 +92,7 @@ class LuksKeyMgmtTests(unittest.TestCase):
         opsmod.load_operations()
 
     def test_addkey_ephemerals(self):
-        p = _prep("luks_addkey", {"device": "/dev/vdb", "passphrase": SECRET,
+        p = _prep("luks_addkey", {"device": "/dev/disk/by-id/ata-YAISTEST1", "passphrase": SECRET,
                                   "new_passphrase": "AnotherPhr4se!",
                                   "keyslot": 3})
         self.assertEqual(len(p.ephemeral), 2)
@@ -108,15 +108,15 @@ class LuksKeyMgmtTests(unittest.TestCase):
         self.assertNotIn("AnotherPhr4se!", " ".join(argv))
 
     def test_removekey_slot_range(self):
-        p = _prep("luks_removekey", {"device": "/dev/vdb", "passphrase": SECRET,
+        p = _prep("luks_removekey", {"device": "/dev/disk/by-id/ata-YAISTEST1", "passphrase": SECRET,
                                      "keyslot": 7})
         self.assertTrue(p.irreversible)
         with self.assertRaises(ValidationError):
-            _prep("luks_removekey", {"device": "/dev/vdb",
+            _prep("luks_removekey", {"device": "/dev/disk/by-id/ata-YAISTEST1",
                                      "passphrase": SECRET, "keyslot": 32})
 
     def test_changekey(self):
-        p = _prep("luks_changekey", {"device": "/dev/vdb",
+        p = _prep("luks_changekey", {"device": "/dev/disk/by-id/ata-YAISTEST1",
                                      "passphrase": SECRET,
                                      "new_passphrase": "N3w-Phr4se!"})
         self.assertEqual(len(p.ephemeral), 2)

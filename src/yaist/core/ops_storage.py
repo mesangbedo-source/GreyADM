@@ -7,8 +7,9 @@ import re
 
 from yaist.core import storage_safety
 from yaist.core.ops import (Cmd, Ephemeral, FileEdit, Prepared, register)
+from yaist.core.storage_ids import v_diskid
 from yaist.core.util import (
-    ValidationError, safe_read, v_choice, v_device, v_iface, v_int,
+    ValidationError, safe_read, v_choice, v_iface, v_int,
     v_mountpoint, v_name, v_no_shell_meta, v_opt, v_req,
 )
 
@@ -16,10 +17,12 @@ from yaist.core.util import (
 def _part_path(dev: str, num) -> str:
     """Partition device path for a disk + partition number.
 
-    Names ending in a digit (nvme0n1, mmcblk0, loop0) take a 'p' separator
-    (nvme0n1p1); letter-ending names (vda, sdb) do not (vda1, sdb1).
+    Resolves symlinks (by-id/by-uuid) to the real node first, so partition
+    derivation is always against /dev/<name>; names ending in a digit
+    (nvme0n1, mmcblk0, loop0) take a 'p' separator (nvme0n1p1);
+    letter-ending names (vda, sdb) do not (vda1, sdb1).
     """
-    dev = str(dev)
+    dev = os.path.realpath(str(dev))
     return f"{dev}p{num}" if dev[-1].isdigit() else f"{dev}{num}"
 
 FSTYPES = ("ext2", "ext3", "ext4", "xfs", "btrfs", "vfat", "ntfs", "ntfs3",
@@ -123,7 +126,7 @@ def _file_remove_line(path: str, predicate, description: str = "") -> FileEdit:
 def op_partprobe(a):
     dev = v_opt(a, "device")
     if dev:
-        v_device(dev)
+        v_diskid(dev)
         argv = ["partprobe", dev]
     else:
         argv = ["partprobe"]
@@ -132,7 +135,7 @@ def op_partprobe(a):
 
 @register("parted_mklabel", irreversible=True)
 def op_parted_mklabel(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     label = v_choice(v_req(a, "label"), ("gpt", "msdos", "loop"), "partition table type")
     storage_safety.assert_destructive_safe(dev, "mklabel")
     return Prepared("parted_mklabel", a, f"Create {label} partition table on {dev}",
@@ -142,7 +145,7 @@ def op_parted_mklabel(a):
 
 @register("parted_mkpart")
 def op_parted_mkpart(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "mkpart")
     table = v_choice(v_opt(a, "table", "gpt"), ("gpt", "msdos"), "table type")
     start = v_req(a, "start", 32)
@@ -169,7 +172,7 @@ def op_parted_mkpart(a):
 
 @register("parted_rm", irreversible=True)
 def op_parted_rm(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     num = v_int(v_req(a, "partition"), "partition number", 1, 128)
     storage_safety.assert_destructive_safe(_part_path(dev, num), "rm")
     return Prepared("parted_rm", a, f"Delete partition {num} on {dev}",
@@ -179,7 +182,7 @@ def op_parted_rm(a):
 
 @register("parted_resizepart")
 def op_parted_resizepart(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     num = v_int(v_req(a, "partition"), "partition number", 1, 128)
     storage_safety.assert_destructive_safe(_part_path(dev, num), "resizepart")
     end = v_req(a, "end", 32)
@@ -193,7 +196,7 @@ def op_parted_resizepart(a):
 
 @register("parted_set_flag")
 def op_parted_set_flag(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     num = v_int(v_req(a, "partition"), "partition number", 1, 128)
     storage_safety.assert_destructive_safe(_part_path(dev, num), "set flag")
     flag = v_choice(v_req(a, "flag"), ("boot", "esp", "legacy_boot", "raid", "lvm",
@@ -206,7 +209,7 @@ def op_parted_set_flag(a):
 
 @register("parted_name")
 def op_parted_name(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     num = v_int(v_req(a, "partition"), "partition number", 1, 128)
     name = v_no_shell_meta(v_req(a, "name", 64))
     if " " in name or ":" in name:
@@ -217,7 +220,7 @@ def op_parted_name(a):
 
 @register("wipefs", irreversible=True)
 def op_wipefs(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "wipefs")
     return Prepared("wipefs", a, f"Erase filesystem signatures on {dev}",
                     [Cmd(["wipefs", "-a", dev])], irreversible=True,
@@ -226,7 +229,7 @@ def op_wipefs(a):
 
 @register("mkfs", irreversible=True)
 def op_mkfs(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     fstype = v_choice(v_req(a, "fstype"), FSTYPES, "filesystem type")
     storage_safety.assert_destructive_safe(dev, "mkfs")
     label = v_opt(a, "label", "", 32)
@@ -256,7 +259,7 @@ def op_mkfs(a):
 
 @register("fs_resize")
 def op_fs_resize(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     fstype = v_choice(v_req(a, "fstype"), FSTYPES, "filesystem type")
     mp = v_opt(a, "mountpoint")
     if fstype.startswith("ext"):
@@ -280,7 +283,7 @@ def op_fs_resize(a):
 def op_mount(a):
     source = v_req(a, "source")
     if source.startswith("/dev/"):
-        v_device(source)
+        v_diskid(source)
     elif not re.match(r"^(UUID|PARTUUID|LABEL|PARTLABEL)=[A-Za-z0-9_.:+-]+$", source):
         raise ValidationError(f"invalid mount source: {source!r}")
     target = v_mountpoint(v_req(a, "target"))
@@ -305,7 +308,7 @@ def op_mount(a):
 def op_umount(a):
     target = a.get("target") or a.get("source") or ""
     if str(target).startswith("/dev/"):
-        v_device(target)
+        v_diskid(target)
     else:
         v_mountpoint(str(target))
     argv = ["umount"]
@@ -317,13 +320,13 @@ def op_umount(a):
 
 @register("swapon")
 def op_swapon(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("swapon", a, f"Enable swap on {dev}", [Cmd(["swapon", dev])])
 
 
 @register("swapoff")
 def op_swapoff(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("swapoff", a, f"Disable swap on {dev}", [Cmd(["swapoff", dev])])
 
 
@@ -331,7 +334,7 @@ def op_swapoff(a):
 def op_fstab_add(a):
     dev = v_req(a, "device")
     if dev.startswith("/dev/"):
-        v_device(dev)
+        v_diskid(dev)
     elif not re.match(r"^(UUID|PARTUUID|LABEL|PARTLABEL)=[A-Za-z0-9_.:+-]+$", dev):
         raise ValidationError(f"invalid device spec: {dev!r}")
     mp = v_req(a, "mountpoint")
@@ -382,7 +385,7 @@ def op_crypttab_add(a):
     name = v_name(v_req(a, "name"), "mapper name")
     dev = v_req(a, "device")
     if dev.startswith("/dev/"):
-        v_device(dev)
+        v_diskid(dev)
     elif not re.match(r"^(UUID|PARTUUID|LABEL)=[A-Za-z0-9_.:+-]+$", dev):
         raise ValidationError(f"invalid device spec: {dev!r}")
     keyfile = v_opt(a, "keyfile", "none")
@@ -415,7 +418,7 @@ def _vg(name):
 def _lv_path(a):
     path = v_req(a, "lv")
     if path.startswith("/dev/"):
-        v_device(path)
+        v_diskid(path)
         return path
     if "/" not in path:
         raise ValidationError("LV must be vg/lv or /dev/...")
@@ -431,7 +434,7 @@ def _lv_pathname(name):
 
 @register("pvcreate")
 def op_pvcreate(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "pvcreate")
     return Prepared("pvcreate", a, f"Initialize {dev} as LVM physical volume",
                     [Cmd(["pvcreate", dev])], irreversible=True,
@@ -446,7 +449,7 @@ def op_vgcreate(a):
         devs = [d for d in devs.split() if d]
     if not isinstance(devs, list) or not devs:
         raise ValidationError("at least one PV device required")
-    devs = [v_device(str(d)) for d in devs]
+    devs = [v_diskid(str(d)) for d in devs]
     return Prepared("vgcreate", a, f"Create volume group {vg} on {', '.join(devs)}",
                     [Cmd(["vgcreate", vg] + devs)], rollback_hint=f"vgremove {vg}")
 
@@ -554,7 +557,7 @@ def op_vgextend(a):
         devs = devs.split()
     if not isinstance(devs, list) or not devs:
         raise ValidationError("device list required")
-    devs = [v_device(str(d)) for d in devs]
+    devs = [v_diskid(str(d)) for d in devs]
     return Prepared("vgextend", a, f"Extend VG {vg} with {', '.join(devs)}",
                     [Cmd(["vgextend", vg] + devs)])
 
@@ -568,7 +571,7 @@ def op_vgremove(a):
 
 @register("pvremove", irreversible=True)
 def op_pvremove(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("pvremove", a, f"Remove PV label from {dev}",
                     [Cmd(["pvremove", "-ff", "-y", dev])], irreversible=True)
 
@@ -580,7 +583,7 @@ MD_LEVELS = ("linear", "raid0", "raid1", "raid4", "raid5", "raid6", "raid10")
 
 @register("mdadm_create", irreversible=True)
 def op_mdadm_create(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     level = v_choice(v_req(a, "level"), MD_LEVELS, "RAID level")
     n = v_int(v_req(a, "raid_devices"), "raid device count", 1, 64)
     members = a.get("devices")
@@ -588,7 +591,7 @@ def op_mdadm_create(a):
         members = members.split()
     if not isinstance(members, list) or len(members) < n:
         raise ValidationError("member list must contain at least raid_devices entries")
-    members = [v_device(str(d)) for d in members]
+    members = [v_diskid(str(d)) for d in members]
     for m in members:
         storage_safety.assert_destructive_safe(m, "mdadm create")
     argv = ["mdadm", "--create", dev, "--run", f"--level={level}", f"--raid-devices={n}"]
@@ -601,14 +604,14 @@ def op_mdadm_create(a):
         sparing = sparing.split()
     if sparing:
         argv += [f"--spare-devices={len(sparing)}"]
-    argv += members + [v_device(str(s)) for s in sparing]
+    argv += members + [v_diskid(str(s)) for s in sparing]
     return Prepared("mdadm_create", a, f"Create {level} array {dev}", [Cmd(argv)],
                     irreversible=True, rollback_hint=f"mdadm --stop {dev}")
 
 
 @register("mdadm_stop")
 def op_mdadm_stop(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("mdadm_stop", a, f"Stop MD array {dev}", [Cmd(["mdadm", "--stop", dev])])
 
 
@@ -617,7 +620,7 @@ def op_mdadm_assemble(a):
     dev = v_opt(a, "device")
     argv = ["mdadm", "--assemble"]
     if dev:
-        v_device(dev)
+        v_diskid(dev)
         argv.append(dev)
     scan = a.get("scan", True)
     if scan:
@@ -627,53 +630,53 @@ def op_mdadm_assemble(a):
 
 @register("mdadm_add")
 def op_mdadm_add(a):
-    dev = v_device(v_req(a, "device"))
-    member = v_device(v_req(a, "member"))
+    dev = v_diskid(v_req(a, "device"))
+    member = v_diskid(v_req(a, "member"))
     return Prepared("mdadm_add", a, f"Add {member} to {dev}",
                     [Cmd(["mdadm", "--add", dev, member])])
 
 
 @register("mdadm_fail")
 def op_mdadm_fail(a):
-    dev = v_device(v_req(a, "device"))
-    member = v_device(v_req(a, "member"))
+    dev = v_diskid(v_req(a, "device"))
+    member = v_diskid(v_req(a, "member"))
     return Prepared("mdadm_fail", a, f"Mark {member} failed in {dev}",
                     [Cmd(["mdadm", "--fail", dev, member])])
 
 
 @register("mdadm_remove")
 def op_mdadm_remove(a):
-    dev = v_device(v_req(a, "device"))
-    member = v_device(v_req(a, "member"))
+    dev = v_diskid(v_req(a, "device"))
+    member = v_diskid(v_req(a, "member"))
     return Prepared("mdadm_remove", a, f"Remove {member} from {dev}",
                     [Cmd(["mdadm", "--remove", dev, member])])
 
 
 @register("mdadm_replace")
 def op_mdadm_replace(a):
-    dev = v_device(v_req(a, "device"))
-    old = v_device(v_req(a, "old"))
-    new = v_device(v_req(a, "new"))
+    dev = v_diskid(v_req(a, "device"))
+    old = v_diskid(v_req(a, "old"))
+    new = v_diskid(v_req(a, "new"))
     return Prepared("mdadm_replace", a, f"Replace {old} with {new} in {dev}",
                     [Cmd(["mdadm", dev, "--replace", old, new])])
 
 
 @register("mdadm_grow")
 def op_mdadm_grow(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     n = v_int(v_req(a, "raid_devices"), "raid device count", 1, 64)
     argv = ["mdadm", "--grow", dev, f"--raid-devices={n}"]
     devs = a.get("devices")
     if isinstance(devs, str):
         devs = devs.split()
     if devs:
-        argv += [v_device(str(d)) for d in devs]
+        argv += [v_diskid(str(d)) for d in devs]
     return Prepared("mdadm_grow", a, f"Grow {dev} to {n} devices", [Cmd(argv)])
 
 
 @register("mdadm_zero_superblock", irreversible=True)
 def op_mdadm_zero(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "zero-superblock")
     return Prepared("mdadm_zero_superblock", a, f"Erase MD superblock on {dev}",
                     [Cmd(["mdadm", "--zero-superblock", dev])], irreversible=True)
@@ -690,7 +693,7 @@ def _luks_secret(a, key="passphrase"):
 
 @register("luks_format", irreversible=True, secret_keys=("passphrase",))
 def op_luks_format(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "luksFormat")
     ver = v_choice(v_opt(a, "luks_version", "luks2"), ("luks1", "luks2"), "LUKS version")
     pw = _luks_secret(a)
@@ -708,7 +711,7 @@ def op_luks_format(a):
 
 @register("luks_open", secret_keys=("passphrase",))
 def op_luks_open(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     name = v_name(v_req(a, "name"), "mapper name")
     pw = a.get("passphrase")
     argv = ["cryptsetup", "open"]
@@ -734,7 +737,7 @@ def _secret_ephemeral(name: str, value: str, base="/run/yaist-keys") -> Ephemera
 
 @register("luks_addkey", secret_keys=("passphrase", "new_passphrase"))
 def op_luks_addkey(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     old = _luks_secret(a, "passphrase")
     new = _luks_secret(a, "new_passphrase")
     ep_old = _secret_ephemeral("old.key", old)
@@ -749,7 +752,7 @@ def op_luks_addkey(a):
 
 @register("luks_removekey", irreversible=True, secret_keys=("passphrase",))
 def op_luks_removekey(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     slot = v_int(v_req(a, "keyslot"), "keyslot", 0, 31)
     old = _luks_secret(a, "passphrase")
     ep = _secret_ephemeral("remove.key", old)
@@ -763,7 +766,7 @@ def op_luks_removekey(a):
 
 @register("luks_changekey", secret_keys=("passphrase", "new_passphrase"))
 def op_luks_changekey(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     old = _luks_secret(a, "passphrase")
     new = _luks_secret(a, "new_passphrase")
     ep_old = _secret_ephemeral("change-old.key", old)
@@ -778,7 +781,7 @@ def op_luks_changekey(a):
 
 @register("luks_header_backup")
 def op_luks_header_backup(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     dest = v_abs_file(v_req(a, "destination"), "backup destination")
     return Prepared("luks_header_backup", a, f"Back up LUKS header of {dev} to {dest}",
                     [Cmd(["cryptsetup", "luksHeaderBackup", dev,
@@ -788,7 +791,7 @@ def op_luks_header_backup(a):
 
 @register("luks_header_restore", irreversible=True)
 def op_luks_header_restore(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     src = v_abs_file(v_req(a, "source"), "header backup")
     if not os.path.exists(src):
         raise ValidationError(f"header backup not found: {src}")
@@ -804,7 +807,7 @@ def op_luks_header_restore(a):
 def op_zoned_report(a):
     """Read-only: dump zone state of a zoned block device
     (`blkzone report`).  Output is parsed by yaist.core.zoned."""
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("zoned_report", a, f"Report zones of {dev}",
                     [Cmd(["blkzone", "report", dev])])
 
@@ -815,7 +818,7 @@ def op_zoned_reset(a):
 
     Resetting discards everything written to the affected zones — the
     device passes the OS-disk/in-use safety guard first."""
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "zoned reset")
     start = v_int(a.get("start", 0), "start sector", 0)
     length = v_int(v_req(a, "length"), "length in sectors", 1)
@@ -841,7 +844,7 @@ def op_smart_info(a):
     Devices that do not expose SMART (common for virtual disks) make
     smartctl exit non-zero with its own explanation — that message is
     passed through unchanged; health data is never fabricated."""
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("smart_info", a, f"SMART identify {dev}",
                     [Cmd(["smartctl", "-i", dev])])
 
@@ -849,7 +852,7 @@ def op_smart_info(a):
 @register("smart_health", mutates=False)
 def op_smart_health(a):
     """Read-only: `smartctl -H` health assessment."""
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("smart_health", a, f"SMART health {dev}",
                     [Cmd(["smartctl", "-H", dev])])
 
@@ -857,7 +860,7 @@ def op_smart_health(a):
 @register("smart_selftest")
 def op_smart_selftest(a):
     """Start/abort a device self-test (`smartctl -t <type>` / `-X`)."""
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     action = v_choice(v_req(a, "action"), SMART_SELFTESTS, "selftest action")
     argv = ["smartctl", "-X", dev] if action == "abort" \
         else ["smartctl", "-t", action, dev]
@@ -872,7 +875,7 @@ def op_badblocks_scan(a):
 
     Read-only: safe for mounted devices, but the guard still refuses
     in-use targets so the mode cannot silently change."""
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "badblocks scan")
     return Prepared("badblocks_scan", a, f"Scan {dev} for bad blocks",
                     [Cmd(["badblocks", "-v", dev])])
@@ -882,7 +885,7 @@ def op_badblocks_scan(a):
 def op_badblocks_write_test(a):
     """Destructive write-pattern test (`badblocks -w`) — overwrites the
     device; guarded and double-confirmed."""
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "badblocks write test")
     return Prepared("badblocks_write_test", a,
                     f"Write-test {dev} for bad blocks (destroys data)",
@@ -914,8 +917,11 @@ def op_zpool_create(a):
     if not isinstance(vdevs, list) or not vdevs:
         raise ValidationError("vdev specification required")
     for t in vdevs:
-        if not VDEV_TOKEN_RE.match(str(t)):
+        t = str(t)
+        if not VDEV_TOKEN_RE.match(t):
             raise ValidationError(f"invalid vdev token: {t!r}")
+        if t.startswith("/dev/"):
+            v_diskid(t)
     props = v_prop_dict(a.get("properties"))
     argv = ["zpool", "create"]
     for k, v in props.items():
@@ -975,7 +981,7 @@ def op_zpool_export(a):
 def op_zpool_replace(a):
     pool = v_zfs_name(v_req(a, "pool"), "pool name")
     old = v_opt(a, "old")
-    new = v_device(v_req(a, "new"))
+    new = v_diskid(v_req(a, "new"))
     argv = ["zpool", "replace"]
     if a.get("force"):
         argv.append("-f")
@@ -995,8 +1001,11 @@ def op_zpool_add(a):
     if not isinstance(vdevs, list) or not vdevs:
         raise ValidationError("vdev list required")
     for t in vdevs:
-        if not VDEV_TOKEN_RE.match(str(t)):
+        t = str(t)
+        if not VDEV_TOKEN_RE.match(t):
             raise ValidationError(f"invalid vdev token: {t!r}")
+        if t.startswith("/dev/"):
+            v_diskid(t)
     argv = ["zpool", "add"] + (["-f"] if a.get("force") else []) + [pool] + [str(t) for t in vdevs]
     return Prepared("zpool_add", a, f"Add vdev(s) to {pool}", [Cmd(argv)])
 
@@ -1004,8 +1013,8 @@ def op_zpool_add(a):
 @register("zpool_attach")
 def op_zpool_attach(a):
     pool = v_zfs_name(v_req(a, "pool"), "pool name")
-    old = v_device(v_req(a, "old"))
-    new = v_device(v_req(a, "new"))
+    old = v_diskid(v_req(a, "old"))
+    new = v_diskid(v_req(a, "new"))
     argv = ["zpool", "attach"] + (["-f"] if a.get("force") else []) + [pool, old, new]
     return Prepared("zpool_attach", a, f"Attach {new} to {old} in {pool}", [Cmd(argv)])
 
@@ -1013,7 +1022,7 @@ def op_zpool_attach(a):
 @register("zpool_detach")
 def op_zpool_detach(a):
     pool = v_zfs_name(v_req(a, "pool"), "pool name")
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("zpool_detach", a, f"Detach {dev} from {pool}",
                     [Cmd(["zpool", "detach", pool, dev])])
 
@@ -1021,7 +1030,7 @@ def op_zpool_detach(a):
 @register("zpool_remove")
 def op_zpool_remove(a):
     pool = v_zfs_name(v_req(a, "pool"), "pool name")
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("zpool_remove", a, f"Remove {dev} from {pool}",
                     [Cmd(["zpool", "remove", pool, dev])])
 
@@ -1041,7 +1050,7 @@ def op_zpool_clear(a):
     dev = v_opt(a, "device")
     argv = ["zpool", "clear"]
     if dev:
-        v_device(dev)
+        v_diskid(dev)
         argv += [pool, dev]
     else:
         argv.append(pool)
@@ -1051,7 +1060,7 @@ def op_zpool_clear(a):
 @register("zpool_online")
 def op_zpool_online(a):
     pool = v_zfs_name(v_req(a, "pool"), "pool name")
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("zpool_online", a, f"Online {dev} in {pool}",
                     [Cmd(["zpool", "online", pool, dev])])
 
@@ -1059,14 +1068,14 @@ def op_zpool_online(a):
 @register("zpool_offline")
 def op_zpool_offline(a):
     pool = v_zfs_name(v_req(a, "pool"), "pool name")
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("zpool_offline", a, f"Offline {dev} in {pool}",
                     [Cmd(["zpool", "offline", pool, dev])])
 
 
 @register("zpool_labelclear", irreversible=True)
 def op_zpool_labelclear(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     storage_safety.assert_destructive_safe(dev, "labelclear")
     return Prepared("zpool_labelclear", a, f"Clear ZFS label on {dev}",
                     [Cmd(["zpool", "labelclear", "-f", dev])], irreversible=True)
@@ -1362,7 +1371,7 @@ def op_btrfs_quota(a):
 @register("btrfs_device_add")
 def op_btrfs_device_add(a):
     path = v_subpath(v_req(a, "path"), "mountpoint")
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     argv = ["btrfs", "device", "add"]
     if a.get("force"):
         argv.append("-f")
@@ -1373,14 +1382,14 @@ def op_btrfs_device_add(a):
 @register("btrfs_device_remove")
 def op_btrfs_device_remove(a):
     path = v_subpath(v_req(a, "path"), "mountpoint")
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("btrfs_device_remove", a, f"Remove {dev} from Btrfs {path}",
                     [Cmd(["btrfs", "device", "remove", dev, path])])
 
 
 @register("btrfs_device_scan")
 def op_btrfs_device_scan(a):
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     return Prepared("btrfs_device_scan", a, f"Scan Btrfs device {dev}",
                     [Cmd(["btrfs", "device", "scan", dev])])
 
@@ -1428,7 +1437,7 @@ def op_btrfs_restore(a):
     `btrfs restore` only READS the source device; it never writes to it.
     Files are written to the destination directory (created if missing;
     btrfs restore requires it to be empty)."""
-    dev = v_device(v_req(a, "device"))
+    dev = v_diskid(v_req(a, "device"))
     dest = v_abs_file(v_req(a, "destination"), "restore destination")
     argv = ["btrfs", "restore"]
     if a.get("all_dev"):
@@ -1473,7 +1482,7 @@ def op_btrfs_mkfs(a):
         devices = devices.split()
     if not isinstance(devices, (list, tuple)) or not devices:
         raise ValidationError("devices: expected a non-empty list of device paths")
-    devices = [v_device(str(d)) for d in devices]
+    devices = [v_diskid(str(d)) for d in devices]
     for d in devices:
         storage_safety.assert_destructive_safe(d, "btrfs mkfs")
 
@@ -1542,8 +1551,8 @@ def op_btrfs_device_replace(a):
     refuse.  The operation is cancelable while running.
     """
     path = v_subpath(v_req(a, "path"), "mountpoint")
-    old = v_device(v_req(a, "old_device"))
-    new = v_device(v_req(a, "new_device"))
+    old = v_diskid(v_req(a, "old_device"))
+    new = v_diskid(v_req(a, "new_device"))
     if old == new:
         raise ValidationError("old and new device must differ")
     storage_safety.assert_destructive_safe(new, "btrfs device replace")

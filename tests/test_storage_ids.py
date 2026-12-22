@@ -101,5 +101,49 @@ class BuildObjectsTests(unittest.TestCase):
         self.assertEqual(build_objects({"probes": {}}), [])
 
 
+class DiskIdHardRuleTests(unittest.TestCase):
+    """v_diskid: stable disk IDs only, never kernel letters."""
+
+    def test_byid_and_byuuid_paths_accepted(self):
+        from yaist.core.storage_ids import v_diskid
+        for ref in ("/dev/disk/by-id/ata-QEMU_HARDDISK_YAISTSATA3",
+                    "/dev/disk/by-id/ata-X-part1",
+                    "/dev/disk/by-uuid/1234-abcd"):
+            self.assertEqual(v_diskid(ref), ref)
+
+    def test_non_letter_dev_names_accepted(self):
+        from yaist.core.storage_ids import v_diskid
+        for ref in ("/dev/md0", "/dev/mapper/vg-lv", "/dev/loop0",
+                    "/dev/dm-0", "/dev/nullb0"):
+            self.assertEqual(v_diskid(ref), ref)
+
+    def test_kernel_letters_rejected(self):
+        from yaist.core.storage_ids import v_diskid
+        from yaist.core.util import ValidationError
+        for ref in ("/dev/sda", "/dev/sdb1", "/dev/vda", "/dev/vdb2",
+                    "/dev/nvme0n1", "/dev/nvme0n1p1", "/dev/mmcblk0p1",
+                    "/dev/hda", "/dev/xvda", "/dev/sr0"):
+            with self.assertRaises(ValidationError, msg=ref):
+                v_diskid(ref)
+
+    def test_traversal_and_empty_rejected(self):
+        from yaist.core.storage_ids import v_diskid
+        from yaist.core.util import ValidationError
+        for ref in ("/dev/disk/by-id/../sda", "/dev/disk/by-id/..",
+                    "", "/dev//sda"):
+            with self.assertRaises(ValidationError, msg=ref):
+                v_diskid(ref)
+
+    def test_scsi_debug_emulation_exemption(self):
+        # the exemption is sysfs-based: a letter device whose model is
+        # scsi_debug passes; anything else with a letter never does.
+        from yaist.core import storage_ids
+        self.assertFalse(storage_ids.is_emulated_disk("/dev/disk/by-id/ata-X"))
+        self.assertFalse(storage_ids.is_emulated_disk("/dev/md0"))
+        # /dev/sda on this guest is a real (non-emulated) disk
+        if os.path.exists("/dev/sda"):
+            self.assertFalse(storage_ids.is_emulated_disk("/dev/sda"))
+
+
 if __name__ == "__main__":
     unittest.main()
