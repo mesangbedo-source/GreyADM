@@ -1,0 +1,135 @@
+"""Btrfs replication/recovery integration test (opt-in, guest-local).
+
+Exercises yaist's own ops via the privileged helper on two pre-verified
+test disks:
+
+    YAIST_INTEGRATION_DISK=/dev/vdb YAIST_INTEGRATION_DISK2=/dev/vdh \
+        pytest tests/integration_btrfs_replication.py
+
+Covers: full send -> receive (sha256 verified), incremental send/receive
+(read-only parent requirement), and btrfs_restore recovery.  Both disks
+are wiped clean in teardown.  Requires sudo -n; skipped when the env
+vars are unset.  Run ONLY inside the designated VM.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from yaist.core.execute import run_helper  # noqa: E402
+
+SRC = os.environ.get("YAIST_INTEGRATION_DISK", "")
+DST = os.environ.get("YAIST_INTEGRATION_DISK2", "")
+MNT_SRC = "/tmp/yaist-btr-int-src"
+MNT_DST = "/tmp/yaist-btr-int-dst"
+RESTORE = "/tmp/yaist-btr-int-restore"
+STREAM = "/tmp/yaist-btr-int-send.img"
+STREAM2 = "/tmp/yaist-btr-int-send2.img"
+PAYLOAD = "/tmp/yaist-btr-int-payload.bin"
+
+
+def _sudo(*argv):
+    p = subprocess.run(["sudo", "-n", *argv], capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
+
+
+def _yaist(op, args):
+    payload = json.dumps({"root_check": "yes", "confirm": "YES",
+                          "plan": [{"op": op, "args": args}]})
+    res = run_helper(["--execute"], stdin=payload)
+    assert res.get("ok"), f"op {op} failed: {res}"
+    return res
+
+
+@unittest.skipUnless(SRC and DST,
+                     "set YAIST_INTEGRATION_DISK and _DISK2 to run")
+class BtrfsReplicationIntegration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from yaist.core import storage_safety
+        for dev in (SRC, DST):
+            storage_safety.assert_destructive_safe(dev, "btrfs replication test")
+            rc, out, _ = _sudo("blkid", dev)
+            if rc != 2:
+                raise unittest.SkipTest(f"{dev} carries signatures")
+        # distinct sizes prove they are not the same device
+        rc1, s1, _ = _sudo("blockdev", "--getsize64", SRC)
+        rc2, s2, _ = _sudo("blockdev", "--getsize64", DST)
+        if s1.strip() == s2.strip():
+            raise unittest.SkipTest("source and destination sizes identical")
+        for d in (MNT_SRC, MNT_DST):
+            os.makedirs(d, exist_ok=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        _sudo("umount", MNT_SRC)
+        _sudo("umount", MNT_DST)
+        _sudo("wipefs", "-a", SRC)
+        _sudo("wipefs", "-a", DST)
+        for p in (STREAM, STREAM2, PAYLOAD):
+            _sudo("rm", "-f", p)
+        _sudo("rm", "-rf", RESTORE)
+
+    def test_full_incremental_and_restore(self):
+        # 1. source filesystem + subvolume with payload
+        self.assertEqual(_sudo("mkfs.btrfs", "-f", SRC)[0], 0)
+        self.assertEqual(_sudo("mount", SRC, MNT_SRC)[0], 0)
+        _yaist("btrfs_subvolume_create", {"path": f"{MNT_SRC}/@data"})
+        payload = os.urandom(1024 * 1024)
+        with open(PAYLOAD, "wb") as f:
+            f.write(payload)
+        self.assertEqual(_sudo("cp", PAYLOAD,
+                               f"{MNT_SRC}/@data/payload.bin")[0], 0)
+        expect = hashlib.sha256(payload).hexdigest()
+        _yaist("btrfs_subvolume_snapshot",
+               {"source": f"{MNT_SRC}/@data",
+                "destination": f"{MNT_SRC}/@snap", "readonly": True})
+
+        # 2. full send + receive
+        _sudo("rm", "-f", STREAM)
+        _yaist("btrfs_send", {"subvolume": f"{MNT_SRC}/@snap",
+                              "destination": STREAM})
+        self.assertGreater(os.path.getsize(STREAM), 0)
+        self.assertEqual(_sudo("mkfs.btrfs", "-f", DST)[0], 0)
+        self.assertEqual(_sudo("mount", DST, MNT_DST)[0], 0)
+        _yaist("btrfs_receive", {"source": STREAM, "destination": MNT_DST})
+        got = _sudo("sha256sum", f"{MNT_DST}/@snap/payload.bin")[1].split()[0]
+        self.assertEqual(got, expect)
+
+        # 3. incremental send/receive (btrfs requires a read-only parent)
+        self.assertEqual(_sudo("sh", "-c",
+                               f"echo more >> {MNT_SRC}/@data/payload.bin")[0],
+                         0)
+        _yaist("btrfs_subvolume_snapshot",
+               {"source": f"{MNT_SRC}/@data",
+                "destination": f"{MNT_SRC}/@snap2", "readonly": True})
+        _sudo("rm", "-f", STREAM2)
+        _yaist("btrfs_send", {"subvolume": f"{MNT_SRC}/@snap2",
+                              "destination": STREAM2,
+                              "parent": f"{MNT_SRC}/@snap"})
+        self.assertLess(os.path.getsize(STREAM2), os.path.getsize(STREAM))
+        _yaist("btrfs_receive", {"source": STREAM2, "destination": MNT_DST})
+        _sudo("rm", "-f", STREAM2)
+        expect2 = _sudo("sha256sum",
+                        f"{MNT_SRC}/@data/payload.bin")[1].split()[0]
+        got2 = _sudo("sha256sum",
+                     f"{MNT_DST}/@snap2/payload.bin")[1].split()[0]
+        self.assertEqual(got2, expect2)
+
+        # 4. recovery: btrfs restore refuses mounted devices — umount first
+        self.assertEqual(_sudo("umount", MNT_SRC)[0], 0)
+        _yaist("btrfs_restore", {"device": SRC, "destination": RESTORE})
+        found = _sudo("find", RESTORE, "-name", "payload.bin")[1].split()
+        self.assertTrue(found, "restored tree has no payload.bin")
+        got3 = _sudo("sha256sum", found[0])[1].split()[0]
+        self.assertEqual(got3, expect2)
+
+
+if __name__ == "__main__":
+    unittest.main()

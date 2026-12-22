@@ -42,7 +42,7 @@ def load_all() -> None:
     from yaist.modules import (  # noqa: F401
         partitioner, software, services, network, users, bootloader,
         system, storage_zfs, storage_btrfs, storage_zoned, storage_health,
-        storage_inspect, hardware, apps,
+        storage_inspect, storage_perf, hardware, apps,
         ai_updates, ai_kernel, ai_deps, ai_config,
         sysinfo, integrity, diskusage, rescuescan, mok,
     )

@@ -164,5 +164,73 @@ class BtrfsSubvolumeListTests(unittest.TestCase):
         self.assertEqual(_argv(p)[-1], "/home")
 
 
+class ReplicationOpTests(unittest.TestCase):
+    """btrfs_send / btrfs_receive / btrfs_restore / storage_perf argv."""
+
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_send_full(self):
+        p = _prep("btrfs_send", {"subvolume": "/mnt/data/@snap",
+                                 "destination": "/tmp/s.img"})
+        argv = _argv(p)
+        self.assertEqual(argv[:2], ["btrfs", "send"])
+        self.assertIn("/mnt/data/@snap", argv)
+        self.assertEqual(p.actions[0].stdout_file, "/tmp/s.img")
+        self.assertNotIn("-p", argv)
+
+    def test_send_incremental_has_parent(self):
+        p = _prep("btrfs_send", {"subvolume": "/mnt/data/@snap",
+                                 "destination": "/tmp/s.img",
+                                 "parent": "/mnt/data/@base"})
+        argv = _argv(p)
+        self.assertIn("-p", argv)
+        self.assertIn("/mnt/data/@base", argv)
+
+    def test_send_relative_subvolume_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("btrfs_send", {"subvolume": "rel/path",
+                                 "destination": "/tmp/s.img"})
+
+    def test_receive_argv(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".img") as tf:
+            p = _prep("btrfs_receive", {"source": tf.name,
+                                        "destination": "/mnt/recv"})
+        self.assertEqual(_argv(p), ["btrfs", "receive", "/mnt/recv"])
+        self.assertEqual(p.actions[0].stdin_file, tf.name)
+
+    def test_receive_missing_stream_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("btrfs_receive", {"source": "/nonexistent/x.img",
+                                    "destination": "/mnt/recv"})
+
+    def test_restore_argv(self):
+        p = _prep("btrfs_restore", {"device": "/dev/vdb",
+                                    "destination": "/tmp/recovered"})
+        self.assertEqual(_argv(p), ["btrfs", "restore", "/dev/vdb",
+                                    "/tmp/recovered"])
+        self.assertFalse(p.irreversible)  # source device is only read
+
+    def test_restore_makes_dest_dir(self):
+        p = _prep("btrfs_restore", {"device": "/dev/vdb",
+                                    "destination": "/tmp/recovered"})
+        self.assertIn("/tmp/recovered", p.mkdirs)
+
+    def test_perf_argv_defaults(self):
+        p = _prep("storage_perf", {})
+        self.assertEqual(_argv(p), ["iostat", "-x", "2", "3"])
+        self.assertFalse(p.irreversible)
+
+    def test_perf_argv_custom(self):
+        p = _prep("storage_perf", {"interval": 5, "count": 2})
+        self.assertEqual(_argv(p), ["iostat", "-x", "5", "2"])
+
+    def test_perf_bad_interval_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("storage_perf", {"interval": 0})
+
+
 if __name__ == "__main__":
     unittest.main()

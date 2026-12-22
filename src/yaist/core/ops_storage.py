@@ -890,6 +890,19 @@ def op_badblocks_write_test(a):
                     rollback_hint="All data on the device is overwritten.")
 
 
+@register("storage_perf", mutates=False)
+def op_storage_perf(a):
+    """Read-only per-device I/O statistics (`iostat -x`, sysstat).
+
+    Runs `interval` seconds apart, `count` reports.  The first report is
+    since boot; later ones are interval deltas — the UI shows the last."""
+    interval = v_int(v_opt(a, "interval", 2), "interval seconds", 1, 60)
+    count = v_int(v_opt(a, "count", 3), "report count", 2, 10)
+    return Prepared("storage_perf", a,
+                    f"Sample device I/O ({count} reports, {interval}s apart)",
+                    [Cmd(["iostat", "-x", str(interval), str(count)])])
+
+
 # ---------------- ZFS ----------------
 
 @register("zpool_create", irreversible=True)
@@ -1406,6 +1419,28 @@ def op_btrfs_defragment(a):
         argv.append("-czstd")
     argv.append(path)
     return Prepared("btrfs_defragment", a, f"Defragment Btrfs path {path}", [Cmd(argv)])
+
+
+@register("btrfs_restore")
+def op_btrfs_restore(a):
+    """Recovery: extract files from a damaged Btrfs filesystem.
+
+    `btrfs restore` only READS the source device; it never writes to it.
+    Files are written to the destination directory (created if missing;
+    btrfs restore requires it to be empty)."""
+    dev = v_device(v_req(a, "device"))
+    dest = v_abs_file(v_req(a, "destination"), "restore destination")
+    argv = ["btrfs", "restore"]
+    if a.get("all_dev"):
+        argv.append("-a")
+    argv += [dev, dest]
+    # btrfs restore needs the destination directory to exist (it creates
+    # only subdirectories inside it); the helper makes it if missing.
+    prep = Prepared("btrfs_restore", a,
+                    f"Recover files from {dev} into {dest}", [Cmd(argv)],
+                    rollback_hint=f"Remove the recovered tree {dest} if unwanted.")
+    prep.mkdirs.append(dest)
+    return prep
 
 
 # btrfs allocation profiles accepted by mkfs.btrfs -d/-m (kernel 6.12 +

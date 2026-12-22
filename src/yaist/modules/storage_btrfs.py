@@ -31,7 +31,9 @@ def _subvolume_menu(ctx: ModuleContext, path: str) -> None:
         items = [("Create subvolume", ""), ("Delete subvolume", "irreversible"),
                  ("Snapshot", "Create read-only snapshot"), ("Set default", "set-default subvolume"),
                  ("Balance", "start/stop/cancel/status"), ("Scrub", "start/cancel/status"),
-                 ("Property", "set compression/ro/label"), ("Back", "")]
+                 ("Property", "set compression/ro/label"),
+                 ("Send / Receive", "stream a subvolume to a file / receive"),
+                 ("Back", "")]
         idx = menu(ctx.stdscr, f"Btrfs {path}", items, ctx._colors)
         if idx in (-1, len(items) - 1):
             return
@@ -76,6 +78,36 @@ def _subvolume_menu(ctx: ModuleContext, path: str) -> None:
                     run_operation(ctx.stdscr, ctx, "btrfs_property_set",
                                   {"path": path, "property": ["compression", "ro", "label"][prop],
                                    "value": val}, ctx._colors)
+        elif idx == 7:
+            action = menu(ctx.stdscr, "Send / Receive",
+                          [("Send subvolume to file", "btrfs send"),
+                           ("Receive stream into directory", "btrfs receive"),
+                           ("Back", "")], ctx._colors)
+            if action == 0:
+                src = text_input(ctx.stdscr, "Subvolume to send:", True, path)
+                if not src:
+                    continue
+                dest = text_input(ctx.stdscr, "Destination stream file:", True,
+                                  "/tmp/yaist-btrfs-send.img")
+                if not dest:
+                    continue
+                args = {"subvolume": src, "destination": dest}
+                parent = text_input(ctx.stdscr,
+                                    "Incremental: parent subvolume (empty = full):",
+                                    True)
+                if parent:
+                    args["parent"] = parent
+                run_operation(ctx.stdscr, ctx, "btrfs_send", args, ctx._colors)
+            elif action == 1:
+                src = text_input(ctx.stdscr, "Stream file to receive:", True)
+                if not src:
+                    continue
+                dest = text_input(ctx.stdscr,
+                                  "Target directory (btrfs mountpoint):", True)
+                if dest:
+                    run_operation(ctx.stdscr, ctx, "btrfs_receive",
+                                  {"source": src, "destination": dest},
+                                  ctx._colors)
 
 
 def _list_subvolumes(ctx: ModuleContext, mp: str):
@@ -159,6 +191,30 @@ def _snapshot_manager(ctx: ModuleContext) -> None:
                             [f"no subvolume at {mp} owns {target}"], ctx._colors)
 
 
+def _restore_flow(ctx: ModuleContext) -> None:
+    """Recovery: btrfs restore reads the device, writes to a fresh dir."""
+    d = ctx.snapshot.get("probes", {}).get("disks", {})
+    if not d.get("available"):
+        message_box(ctx.stdscr, "Recover", ["disks probe unavailable"],
+                    ctx._colors)
+        return
+    items = [(disk["path"],
+              f"{fmt_bytes(disk.get('size'))} {disk.get('model') or ''}".strip())
+             for disk in d.get("disks", [])]
+    items.append(("Back", ""))
+    idx = search_menu(ctx.stdscr, "Device to recover FROM (read-only)", items,
+                      ctx._colors)
+    if idx < 0 or idx >= len(items) - 1:
+        return
+    dev = items[idx][0]
+    dest = text_input(ctx.stdscr, "Recover into directory (created if missing, "
+                      "must be empty):", True, "/tmp/yaist-btrfs-restore")
+    if not dest:
+        return
+    run_operation(ctx.stdscr, ctx, "btrfs_restore",
+                  {"device": dev, "destination": dest}, ctx._colors)
+
+
 def run_btrfs(ctx: ModuleContext) -> None:
     import curses
     colors_ok = ctx._colors
@@ -168,7 +224,9 @@ def run_btrfs(ctx: ModuleContext) -> None:
             message_box(ctx.stdscr, "Btrfs", [f"unavailable: {b.get('reason')}"], colors_ok)
             return
         items = [("Filesystems", "List Btrfs filesystems"),
-                 ("Snapshot manager", "list/resolve subvolumes, Timeshift")]
+                 ("Snapshot manager", "list/resolve subvolumes, Timeshift"),
+                 ("Recover files", "btrfs restore from a damaged filesystem"),
+                 ]
         for f in b.get("btrfs", []):
             label = f.get("label") or "(no label)"
             devs = ", ".join(d["path"] for d in f.get("devices", []))
@@ -187,8 +245,10 @@ def run_btrfs(ctx: ModuleContext) -> None:
                 _subvolume_menu(ctx, mp)
         elif idx == 1:
             _snapshot_manager(ctx)
+        elif idx == 2:
+            _restore_flow(ctx)
         else:
-            fi = idx - 2
+            fi = idx - 3
             if 0 <= fi < len(b.get("btrfs", [])):
                 f = b["btrfs"][fi]
                 label = f.get("label") or "(no label)"
