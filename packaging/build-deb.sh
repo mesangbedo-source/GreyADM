@@ -43,7 +43,9 @@ Version: $VERSION
 Section: admin
 Priority: optional
 Architecture: all
-Depends: python3 (>= 3.8), python3-apt | python3-aptdaemon, util-linux, lvm2, cryptsetup, btrfs-progs | btrfs, openssh-client
+Depends: python3 (>= 3.8), python3-apt | python3-aptdaemon, util-linux,
+ cryptsetup | cryptsetup-bin, btrfs-progs | btrfs, openssh-client
+Recommends: lvm2
 Conflicts: stadmin (<< 0.4.0)
 Replaces: stadmin (<< 0.4.0)
 Maintainer: local <root@localhost>
