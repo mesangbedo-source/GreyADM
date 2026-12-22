@@ -60,7 +60,9 @@ parted/wipefs/btrfs/cryptsetup/SHA-256).
   variable (`YAIST_INTEGRATION_DISK`, `YAIST_INTEGRATION_DISK2`) and re-check
   size/unmounted state via `blkid` immediately before use. During this work the
   test disks were `vdb` (10 GiB) and `vdh` (70 GiB); `vda` (150 GiB, `/`,
-  `/home` on Btrfs) was never written.
+  `/home` on Btrfs) was never written. Targets are always re-selected from the
+  live enumeration after any harness disk change (capacity + serial + no
+  signature), never from remembered device names.
 - **Device names are not assumed anywhere.** Mid-project the guest's test disks
   were re-attached by the harness on a different bus (virtio `vd*` → SATA
   `sd*`, plus two CD-ROMs `sr0/sr1`); all code and tests kept working because
@@ -162,6 +164,14 @@ parted/wipefs/btrfs/cryptsetup/SHA-256).
 | Zoned null_blk | emulated zoned disk | **PASS** |
 | Health scsi_debug/loop | emulated disk | **PASS** |
 
+**Re-run after the harness disk change (2026-12-23, new serial-bearing SATA
+disks):** targets re-selected from live enumeration by capacity + serial +
+`blkid`-clean (never by remembered names) — Btrfs replication on the 10 GiB
+`YAISTSATA3` disk + 70 GiB `QM00031` disk: **PASS** (4.4 s; full send →
+receive → incremental → restore, sha-verified; both wiped clean). LUKS
+7-phase on the 10 GiB `YAISTSATA4` disk: **PASS** (54.4 s; wiped clean).
+This demonstrates the suite's resilience to arbitrary disk re-attachment.
+
 ### 5.3 PTY suites
 - Round A (`tests/test_tw_round1.py`, tuiwright) and Round B
   (`tests/test_pe_round2.py`, pexpect): clean HEAD run and per-failure
@@ -234,11 +244,15 @@ rollback, properties, native encryption key ops) is kept and unit-covered but
 Verification used `null_blk` in zoned mode inside the guest. No real SMR or
 zoned hardware was involved; nothing here claims real-device behaviour.
 
-### 6.3 Stable IDs fall back to path in this QEMU config
-virtio/SATA disks expose no WWN/serial/by-id, so the inspector's ID basis is
-path for disks (flagged per object). This was validated when the harness
-re-attached disks on a different bus mid-project: capacity/mount/UUID-based
-identification kept every test and module working.
+### 6.3 Stable IDs adapt to disk changes (validated live)
+The harness re-attaches the guest's disks unpredictably (virtio→SATA mid-project;
+serials appeared with the new attachment). The ID layer adapts without code
+changes, verified live on 2026-12-23: all seven SATA disks now expose
+serials (`YAISTSATA2…6`, `QM00029/31`) and by-id symlinks, so the inspector
+identifies them **by-id** (`ata-QEMU_HARDDISK_*`); the virtio OS disk `vda`
+(no by-id link) still falls back to **path**, flagged per object. Object IDs
+therefore survive reboots and bus changes for any disk that carries a serial —
+exactly the "real user can reboot and change USB drives" scenario.
 
 ### 6.4 Transient LUKS observation on a test disk
 During testing, one probe run briefly showed `crypto_LUKS` on `vdb`; the disk
