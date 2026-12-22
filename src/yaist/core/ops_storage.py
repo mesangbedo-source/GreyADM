@@ -829,6 +829,67 @@ def op_zoned_reset(a):
                     rollback_hint="Reset discards data written to the reset zones.")
 
 
+# ---------------- Disk health (SMART / bad blocks) ----------------
+
+SMART_SELFTESTS = ("short", "long", "conveyance", "abort")
+
+
+@register("smart_info", mutates=False)
+def op_smart_info(a):
+    """Read-only: `smartctl -i` identity/capabilities for a device.
+
+    Devices that do not expose SMART (common for virtual disks) make
+    smartctl exit non-zero with its own explanation — that message is
+    passed through unchanged; health data is never fabricated."""
+    dev = v_device(v_req(a, "device"))
+    return Prepared("smart_info", a, f"SMART identify {dev}",
+                    [Cmd(["smartctl", "-i", dev])])
+
+
+@register("smart_health", mutates=False)
+def op_smart_health(a):
+    """Read-only: `smartctl -H` health assessment."""
+    dev = v_device(v_req(a, "device"))
+    return Prepared("smart_health", a, f"SMART health {dev}",
+                    [Cmd(["smartctl", "-H", dev])])
+
+
+@register("smart_selftest")
+def op_smart_selftest(a):
+    """Start/abort a device self-test (`smartctl -t <type>` / `-X`)."""
+    dev = v_device(v_req(a, "device"))
+    action = v_choice(v_req(a, "action"), SMART_SELFTESTS, "selftest action")
+    argv = ["smartctl", "-X", dev] if action == "abort" \
+        else ["smartctl", "-t", action, dev]
+    return Prepared("smart_selftest", a,
+                    f"{'Abort' if action == 'abort' else 'Start ' + action} "
+                    f"self-test on {dev}", [Cmd(argv)])
+
+
+@register("badblocks_scan")
+def op_badblocks_scan(a):
+    """Read-only surface scan for bad blocks (`badblocks -v`).
+
+    Read-only: safe for mounted devices, but the guard still refuses
+    in-use targets so the mode cannot silently change."""
+    dev = v_device(v_req(a, "device"))
+    storage_safety.assert_destructive_safe(dev, "badblocks scan")
+    return Prepared("badblocks_scan", a, f"Scan {dev} for bad blocks",
+                    [Cmd(["badblocks", "-v", dev])])
+
+
+@register("badblocks_write_test", irreversible=True)
+def op_badblocks_write_test(a):
+    """Destructive write-pattern test (`badblocks -w`) — overwrites the
+    device; guarded and double-confirmed."""
+    dev = v_device(v_req(a, "device"))
+    storage_safety.assert_destructive_safe(dev, "badblocks write test")
+    return Prepared("badblocks_write_test", a,
+                    f"Write-test {dev} for bad blocks (destroys data)",
+                    [Cmd(["badblocks", "-w", "-v", dev])], irreversible=True,
+                    rollback_hint="All data on the device is overwritten.")
+
+
 # ---------------- ZFS ----------------
 
 @register("zpool_create", irreversible=True)
