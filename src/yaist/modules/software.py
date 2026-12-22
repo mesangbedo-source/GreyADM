@@ -42,7 +42,7 @@ def _candidate(pkg):
 
 
 def _packages(ctx: ModuleContext, mode: str = "installed"):
-    """Return (cols, rows) for package list. mode: installed|available|all."""
+    """Return (cols, rows, err) for package list. mode: installed|available|all."""
     cache = _apt_cache(ctx)
     if cache is not None:
         cols = [("name", 24), ("version", 16), ("status", 12), ("section", 20)]
@@ -59,19 +59,26 @@ def _packages(ctx: ModuleContext, mode: str = "installed"):
             rows.append([pkg.name, str(cand.version),
                          "installed" if pkg.is_installed else "available",
                          _section(pkg)])
-        return cols, rows
-    # fallback: dpkg -l
-    rc, out, err = run(["dpkg", "-l", "--null"])
+        return cols, rows, ""
+    # fallback: dpkg-query (always present when dpkg is).  Real control
+    # characters are passed through argv, never via a shell.
+    fmt = "${Package}\x01${Version}\x01${Status}\x00"
+    rc, out, err = run(["dpkg-query", "-W", "-f=" + fmt])
     if rc != 0:
-        return [], [], "dpkg -l failed: " + err
+        return [], [], "dpkg-query failed: " + err
     cols = [("name", 24), ("version", 16), ("status", 12), ("section", 20)]
     rows = []
-    for line in out.split("\x00"):
-        if not line.strip() or line.startswith("||"):
+    for rec in out.split("\x00"):
+        fields = rec.split("\x01")
+        if len(fields) < 3:
             continue
-        fields = line.split("\x01")
-        if len(fields) >= 6:
-            rows.append([fields[1], fields[2], fields[0], ""])
+        installed = fields[2].startswith("install ok installed")
+        if mode == "installed" and not installed:
+            continue
+        if mode == "available" and installed:
+            continue
+        rows.append([fields[0], fields[1],
+                     "installed" if installed else fields[2].strip(), ""])
     return cols, rows, ""
 
 
@@ -257,9 +264,9 @@ def run_software(ctx: ModuleContext) -> None:
             continue
         if idx in (0, 1, 2):
             mode = ["installed", "available", "all"][idx]
-            cols, rows = _packages(ctx, mode)
-            if isinstance(cols, list) and len(cols) == 3 and len(rows) == 0:
-                message_box(ctx.stdscr, "Software", [rows[0]], colors_ok)
+            cols, rows, err = _packages(ctx, mode)
+            if err:
+                message_box(ctx.stdscr, "Software", [err], colors_ok)
                 continue
             sel = search_menu(ctx.stdscr, f"Packages ({mode})",
                               [(r[0], r[1]) for r in rows], colors_ok)

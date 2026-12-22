@@ -21,6 +21,20 @@ from tui_harness import TuiApp, UP, DOWN, ENTER, ESC, CTRL_Q, PGDN, HOME, END  #
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 
+
+def _zfs_functional() -> bool:
+    """True iff the ZFS probe's functional ``zpool list`` check passes.
+
+    Binary presence is not enough (zfs-fuse ships zpool/zfs but fails
+    without its daemon); the probe verifies functionality, and the ZFS
+    module exits by design with an "unavailable" notice when it is not.
+    """
+    if SRC not in sys.path:
+        sys.path.insert(0, SRC)
+    from yaist.probes.zfs import collect
+    return bool(collect().get("available"))
+
+
 ALL_MODULES = [
     "partitioner", "software", "services", "network", "users", "bootloader",
     "system", "zfs", "btrfs", "hardware", "apps", "ai_updates", "ai_kernel",
@@ -50,6 +64,8 @@ class ModuleNavigationTest(unittest.TestCase):
 
     def test_every_module_launches_and_renders_a_menu(self):
         for mod in ALL_MODULES:
+            if mod == "zfs" and not _zfs_functional():
+                continue  # precondition: exits by design when ZFS unusable
             with self.subTest(module=mod):
                 app = launch(mod)
                 try:
@@ -66,6 +82,8 @@ class ModuleNavigationTest(unittest.TestCase):
     def test_cursor_reaches_every_entry_and_wraps_safely(self):
         """Down through the whole list then back up; nothing may crash."""
         for mod in ALL_MODULES:
+            if mod == "zfs" and not _zfs_functional():
+                continue  # precondition: exits by design when ZFS unusable
             with self.subTest(module=mod):
                 app = launch(mod)
                 try:
@@ -111,7 +129,12 @@ class ModuleNavigationTest(unittest.TestCase):
     def test_escape_returns_to_module_menu(self):
         """Esc from a sub-screen must come back to the module menu."""
         cases = [("services", "Services"), ("network", "Network"),
-                 ("hardware", "Hardware"), ("zfs", "ZFS Storage")]
+                 ("hardware", "Hardware")]
+        # The zfs module only renders its menu when ZFS is functional (see
+        # _zfs_functional); otherwise it shows an "unavailable" notice and
+        # exits by design (a precondition, not a defect).
+        if _zfs_functional():
+            cases.append(("zfs", "ZFS Storage"))
         for mod, needle in cases:
             with self.subTest(module=mod):
                 app = launch(mod)

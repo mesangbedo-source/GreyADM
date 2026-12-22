@@ -17,7 +17,10 @@ Environment notes (measured, not assumed):
 """
 from __future__ import annotations
 
+import shutil
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -31,6 +34,20 @@ pytestmark = pytest.mark.asyncio
 # ---------------------------------------------------------------- helpers
 def sh(*cmd: str) -> str:
     return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+
+def _zfs_functional() -> bool:
+    """True only if the probe's functional ``zpool list`` check passes.
+
+    A broken zfs-fuse (binary present, daemon dead) reports unavailable
+    and the ZFS module then exits by design with a notice — so tests that
+    expect the ZFS menu must skip.
+    """
+    src = str(Path(__file__).resolve().parent.parent / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from yaist.probes.zfs import collect
+    return bool(collect().get("available"))
 
 
 async def session_app() -> App:
@@ -152,6 +169,8 @@ async def test_resize_smaller_then_larger():
 # ------------------------------------------------------- module sweep
 @pytest.mark.parametrize("cat,title", [(c, t) for c, ts in MODS.items() for t in ts])
 async def test_module_opens_and_returns(cat, title):
+    if title == "ZFS" and not _zfs_functional():
+        pytest.skip("ZFS module exits by design when ZFS is not functional")
     app = await session_app()
     try:
         await app.open_module(title)
@@ -166,6 +185,8 @@ async def test_module_opens_and_returns(cat, title):
 @pytest.mark.parametrize("key", sorted(SAFE))
 async def test_module_functions(key):
     cat, title = key
+    if title == "ZFS" and not _zfs_functional():
+        pytest.skip("ZFS module exits by design when ZFS is not functional")
     app = await session_app()
     try:
         await app.open_module(title)
@@ -194,6 +215,9 @@ async def test_module_functions(key):
 
 # ------------------------------------------------- independent verification
 async def test_zfs_pools_match_zpool():
+    if not _zfs_functional():
+        pytest.skip("ZFS not functional in this environment "
+                    "(no OpenZFS, or zfs-fuse without its daemon)")
     app = await session_app()
     try:
         await app.open_module("ZFS")
@@ -210,6 +234,8 @@ async def test_zfs_pools_match_zpool():
 
 
 async def test_btrfs_filesystems_match_btrfs():
+    if not shutil.which("btrfs"):
+        pytest.skip("btrfs-progs not installed in this environment")
     app = await session_app()
     try:
         await app.open_module("Btrfs")
@@ -223,11 +249,12 @@ async def test_btrfs_filesystems_match_btrfs():
             if line.startswith("Label:"):
                 lab = line[len("Label:"):].split("uuid:")[0].strip().strip(chr(39))
                 labels.append("(no label)" if lab in ("none", "") else lab)
-        assert labels, "host has no btrfs; test premise invalid"
+        if not labels:
+            pytest.skip("no btrfs filesystems present; test premise invalid")
         for lab in labels:
             assert lab in shown, f"filesystem {lab!r} (btrfs filesystem show) missing"
         # the module menu itself carries the device paths
-        assert "/dev/nvme" in menu_text, "module menu lost device paths"
+        assert "/dev/" in menu_text, "module menu lost device paths"
     finally:
         await app.tui.stop()
 
@@ -238,7 +265,17 @@ async def test_partitions_match_lsblk():
         await app.open_module("Expert Partitioner")
         await app.choose("Partitions")
         await app.settle(800)
-        assert "/dev/nvme0n1p2" in app.text() or "nvme0n1" in app.text()
+        # the view opens as a disk-selection menu; Enter into the first disk
+        await app.tui.press("enter")
+        await app.settle(1500)
+        parts = []
+        for line in sh("lsblk", "-ln", "-o", "NAME,TYPE").splitlines():
+            f = line.split()
+            if len(f) == 2 and f[1] == "part" and not f[0].startswith("loop"):
+                parts.append(f[0])
+        assert parts, "no real partitions found; test premise invalid"
+        assert any(p in app.text() for p in parts), \
+            f"none of lsblk's partitions {parts} appear in the Partitions view"
     finally:
         await app.tui.stop()
 
@@ -262,6 +299,8 @@ async def test_services_match_systemctl():
 
 
 async def test_vms_match_virsh():
+    if not shutil.which("virsh"):
+        pytest.skip("virsh not available (guest environment)")
     app = await session_app()
     try:
         await app.open_module("Virtualisation & Containers")
@@ -280,10 +319,12 @@ async def test_secure_boot_status_matches_mokutil():
         await app.open_module("Secure Boot and MOK")
         await app.choose("Secure Boot Status")
         await app.settle(500)
-        truth = sh("mokutil", "--sb-state").strip().lower()
+        r = subprocess.run(["mokutil", "--sb-state"], capture_output=True, text=True)
+        truth = (r.stdout + r.stderr).strip().lower()
         shown = app.text().lower()
+        first = truth.split()[0] if truth.split() else "\x00"
         assert ("secureboot" in shown or "not supported" in shown
-                or truth.split()[0] in shown), f"mokutil says {truth!r}"
+                or first in shown), f"mokutil says {truth!r}"
     finally:
         await app.tui.stop()
 

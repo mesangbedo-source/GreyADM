@@ -6,6 +6,8 @@ package or boot operations.
 """
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,6 +25,17 @@ for _m in MODULES:
     MODS.setdefault(_m["category"], []).append(_m["title"])
 
 ALL = [(c, t) for c, ts in MODS.items() for t in ts]
+
+
+def _zfs_functional() -> bool:
+    """True only if the probe's functional ``zpool list`` check passes.
+
+    A broken zfs-fuse (binary present, daemon dead) reports unavailable
+    and the ZFS module then exits by design with a notice — so tests that
+    expect the ZFS menu must skip.
+    """
+    from yaist.probes.zfs import collect
+    return bool(collect().get("available"))
 
 SAFE = {
     ("Storage", "Expert Partitioner"): ["Partitions", "LVM", "Software RAID",
@@ -107,6 +120,8 @@ def test_all_categories_list_expected_modules(app):
 
 @pytest.mark.parametrize("cat,title", ALL)
 def test_module_opens_and_returns(app, cat, title):
+    if title == "ZFS" and not _zfs_functional():
+        pytest.skip("ZFS module exits by design when ZFS is not functional")
     open_mod(app, cat, title)
     assert app.alive, f"{title} crashed"
     assert not app.in_centre(), f"{title} did not open"
@@ -117,6 +132,8 @@ def test_module_opens_and_returns(app, cat, title):
 @pytest.mark.parametrize("key", sorted(SAFE))
 def test_module_functions(app, key):
     cat, title = key
+    if title == "ZFS" and not _zfs_functional():
+        pytest.skip("ZFS module exits by design when ZFS is not functional")
     open_mod(app, cat, title)
     labels = app.menu_labels()
     assert labels, f"{title}: no menu"
@@ -135,6 +152,9 @@ def test_module_functions(app, key):
 
 # ------------------------------------------------- independent verification
 def test_zfs_pools_match_zpool(app):
+    if not _zfs_functional():
+        pytest.skip("ZFS not functional in this environment "
+                    "(no OpenZFS, or zfs-fuse without its daemon)")
     open_mod(app, "Storage", "ZFS")
     assert "Pools" in app.menu_labels()
     truth = set(sh("zpool", "list", "-H", "-o", "name").split())
@@ -150,10 +170,14 @@ def test_partitions_match_lsblk(app):
             break
         app.send(b"\x1b[B", wait=0.4)
     app.send(b"\r", wait=1.2)
-    assert "nvme" in app.text or "sd" in app.text
+    truth = sh("lsblk", "-dln", "-o", "NAME").split()
+    assert any(d in app.text for d in truth), \
+        f"none of lsblk's disks {truth} appear in the disk list"
 
 
 def test_vms_match_virsh(app):
+    if not shutil.which("virsh"):
+        pytest.skip("virsh not available (guest environment)")
     open_mod(app, "Virtualisation", "Virtualisation & Containers")
     for _ in range(20):
         if app.selected_label() == "Virtual machines (libvirt)":
@@ -172,8 +196,10 @@ def test_secure_boot_matches_mokutil(app):
             break
         app.send(b"\x1b[B", wait=0.4)
     app.send(b"\r", wait=1.2)
-    truth = sh("mokutil", "--sb-state").strip().lower()
-    assert "secureboot" in app.text.lower() or truth.split()[0] in app.text.lower()
+    r = subprocess.run(["mokutil", "--sb-state"], capture_output=True, text=True)
+    truth = (r.stdout + r.stderr).strip().lower()
+    first = truth.split()[0] if truth.split() else "\x00"
+    assert "secureboot" in app.text.lower() or first in app.text.lower()
 
 
 def test_hostname_matches_hostnamectl(app):
