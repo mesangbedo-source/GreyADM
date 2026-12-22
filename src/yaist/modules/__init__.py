@@ -41,7 +41,7 @@ def load_all() -> None:
     """Import all module implementations."""
     from yaist.modules import (  # noqa: F401
         partitioner, software, services, network, users, bootloader,
-        system, storage_zfs, storage_btrfs, hardware, apps,
+        system, storage_zfs, storage_btrfs, storage_zoned, hardware, apps,
         ai_updates, ai_kernel, ai_deps, ai_config,
         sysinfo, integrity, diskusage, rescuescan, mok,
     )

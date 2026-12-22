@@ -798,6 +798,37 @@ def op_luks_header_restore(a):
                     irreversible=True, rollback_hint="Current header is overwritten.")
 
 
+# ---------------- Zoned / SMR ----------------
+
+@register("zoned_report", mutates=False)
+def op_zoned_report(a):
+    """Read-only: dump zone state of a zoned block device
+    (`blkzone report`).  Output is parsed by yaist.core.zoned."""
+    dev = v_device(v_req(a, "device"))
+    return Prepared("zoned_report", a, f"Report zones of {dev}",
+                    [Cmd(["blkzone", "report", dev])])
+
+
+@register("zoned_reset", irreversible=True)
+def op_zoned_reset(a):
+    """Reset a sector range of a zoned device (`blkzone reset`).
+
+    Resetting discards everything written to the affected zones — the
+    device passes the OS-disk/in-use safety guard first."""
+    dev = v_device(v_req(a, "device"))
+    storage_safety.assert_destructive_safe(dev, "zoned reset")
+    start = v_int(a.get("start", 0), "start sector", 0)
+    length = v_int(v_req(a, "length"), "length in sectors", 1)
+    argv = ["blkzone", "reset"]
+    if start:
+        argv += ["--offset", str(start)]
+    argv += ["--length", str(length), dev]
+    return Prepared("zoned_reset", a,
+                    f"Reset {length} sectors of {dev} from sector {start}",
+                    [Cmd(argv)], irreversible=True,
+                    rollback_hint="Reset discards data written to the reset zones.")
+
+
 # ---------------- ZFS ----------------
 
 @register("zpool_create", irreversible=True)
