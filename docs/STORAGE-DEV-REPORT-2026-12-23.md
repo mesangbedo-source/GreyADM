@@ -12,8 +12,8 @@ touched for storage operations.
 
 ## 1. Executive summary
 
-Ten commits on `master` (not pushed) extend YaiST from a read-mostly storage
-inventory to a full storage management suite: **65 of the 102 registered
+Eleven functional commits on `master` (not pushed, plus two docs commits) extend
+YaiST from a read-mostly storage inventory to a full storage management suite: **65 of the 102 registered
 operations are storage operations**, and the Storage category now has **8
 modules** (Expert Partitioner, ZFS, Btrfs, Zoned/SMR, Disk Health, Storage
 Inspector, Storage Performance, Disk Usage Analysis). Every destructive flow is
@@ -30,6 +30,7 @@ parted/wipefs/btrfs/cryptsetup/SHA-256).
 | Zoned/SMR (guest-local null_blk emulation) | ✅ implemented + integration PASS |
 | Disk health (SMART, badblocks, selftests) | ✅ implemented + integration PASS |
 | Stable IDs + universal inspector | ✅ implemented |
+| Hard rule: disk manipulation by stable disk ID only | ✅ implemented (validator + TUI + tests) |
 | Partitioner TUI (mkfs/mount/fstab/LVM/RAID/LUKS) | ✅ implemented |
 | Persistent mounts (UUID-preferred fstab) | ✅ implemented |
 | Performance monitoring (iostat) | ✅ implemented |
@@ -50,6 +51,8 @@ parted/wipefs/btrfs/cryptsetup/SHA-256).
 | `b8165d3` | Partitioner exposes mkfs/mount/fstab/LVM/RAID/LUKS in TUI (P2/P3) |
 | `296677c` | Btrfs replication/recovery TUI + ops; Storage Performance module (P4) |
 | `3f2708b` | Storage Performance: menu-first UI so the module opens instantly (Round-B fix) |
+| `9c2991a` / `41f80ae` | This report + disk-change re-runs (docs) |
+| `1f4444b` | Hard rule: all disk manipulation targets stable disk IDs, never kernel letters |
 
 ## 3. Safety model
 
@@ -73,6 +76,10 @@ parted/wipefs/btrfs/cryptsetup/SHA-256).
   Safety confirmations were kept in the finished app, as required.
 - **No keys in logs:** LUKS/ZFS secrets use ephemeral files and the helper's
   redaction; `secret_keys` are declared per-op.
+- **Hard rule (stable disk IDs):** every disk-targeting op validates its
+  device with `v_diskid()` — stable IDs only, never kernel letters (§6.5).
+  The commands themselves carry the stable ref, so an op stays correct even
+  if letters shift between preview and execute.
 
 ## 4. Implementation detail by phase
 
@@ -260,6 +267,43 @@ was verified clean by 11 consecutive probe runs afterwards. Attributed to a
 probe racing the integration test's own format/open window, not a stale
 artifact. (Recorded for honesty; no product code change resulted.)
 
+### 6.5 Hard rule: disk manipulation by stable disk ID only (`1f4444b`)
+Per user directive, the default (and only sanctioned) disk-manipulation target
+is a **stable disk ID** — never a kernel letter (`sda`, `vdb`, `nvme0n1`, …):
+letters shift across reboots, hotplug and bus changes, so a letter-targeted op
+can hit the wrong disk.
+
+- **Validator** `v_diskid()` in `core/storage_ids.py`: accepts
+  `/dev/disk/by-id/*` and `/dev/disk/by-uuid/*` paths plus non-letter `/dev`
+  names that are stable identities (`md*`, `mapper/*`, `dm-*`, `loop*`,
+  VG/LV). Rejects the volatile letter families `sd[a-z]*`, `vd[a-z]*`,
+  `hd[a-z]*`, `xvd[a-z]*`, `nvme*n*`, `mmcblk*`, `sr*` including partition
+  suffixes; `//`-bypass is closed by realpath-normalising before the check.
+  Sole exemption: `scsi_debug` test emulation, detected via its sysfs model
+  (integration scaffolding — never for real disks).
+- **Ops layer:** all 67 disk-target `v_device()` uses in `ops_storage.py`
+  converted to `v_diskid()`; `_part_path()` resolves symlinks before deriving
+  partition paths; ZFS vdev tokens carrying `/dev` paths go through the same
+  validator. The prepared command carries the stable ref, so the op stays
+  correct even if letters shift between preview and execute.
+- **Safety layer:** every `storage_safety` entry point resolves by-id/by-uuid
+  symlinks to the kernel node first — OS-disk/mount/swap/in-use protection is
+  unchanged, just addressed via stable refs.
+- **Probes + TUI:** disks/zoned probe records carry `byid`/`byid_path` from the
+  udev link map. Partitioner, Disk Health, Zoned/SMR and the Btrfs recovery
+  flow target by-id refs; disks without a stable ID (e.g. the virtio OS disk)
+  are flagged `[no stable ID]` and manipulation is refused. The fstab flow
+  scans all disks for the partition UUID (letters shifted mid-project, so the
+  old disk-prefix match was wrong).
+- **Tests:** unit suites converted to by-id-style refs (+5 new validator
+  tests); full unit suite green (245 passed). Integration tests resolve env
+  letters to by-id at startup (`SkipTest` when no stable link exists) and were
+  re-executed through the hard-rule path on clean disks: LUKS lifecycle PASS
+  (`sde` → `ata-QEMU_HARDDISK_YAISTSATA5`), Btrfs replication PASS
+  (`sdb`+`sdg` → `ata-QEMU_HARDDISK_YAISTSATA3` + `…_QM00031`), both wiped
+  clean afterwards. PTY smoke of partitioner
+  and health modules confirms by-id menus render and disks enter correctly.
+
 ## 7. Preserved user work (not committed, as required)
 
 `src/yaist/modules/software.py`, `tests/test_modules.py`,
@@ -270,7 +314,8 @@ work did not modify any of them.
 
 ## 8. Repository state
 
-- `master` at `3f2708b` (+ this report commit), **no remote pushes** performed.
+- `master` at `1f4444b` (hard rule) + this report commit, **no remote pushes**
+  performed.
 - Test command: `cd /home/woxi/yaist && PYTHONPATH=src .venv/bin/python -m
   pytest -q -p no:cacheprovider …` (package not installed; no pytest-timeout).
 - Pre-work adjudication worktree removed after use.
