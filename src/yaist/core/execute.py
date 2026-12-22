@@ -12,7 +12,9 @@ from yaist.core import ops as opsmod
 from yaist.core.util import ValidationError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HELPER = os.path.join(os.path.dirname(HERE), "helper.py")
+# helper.py lives next to execute.py (core/) in both the source tree and the
+# installed package layout.
+HELPER = os.path.join(HERE, "helper.py")
 INSTALLED_HELPER = "/usr/lib/yaist/yaist/core/helper.py"
 PY = sys.executable or "/usr/bin/python3"
 

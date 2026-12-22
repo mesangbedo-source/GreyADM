@@ -1428,3 +1428,15 @@ def op_btrfs_device_replace(a):
                     f"Replace btrfs device {old} with {new} in {path}",
                     [Cmd(argv)],
                     rollback_hint="btrfs replace cancel <mountpoint> while running.")
+
+
+@register("btrfs_subvolume_list", mutates=False)
+def op_btrfs_subvolume_list(a):
+    """Read-only: enumerate the subvolumes of the Btrfs filesystem that
+    contains `path` (`btrfs subvolume list <path>`).  Feeds the unified
+    snapshot manager (Timeshift detection, path-based resolution); the
+    output is parsed by yaist.core.btrfs_snapshot."""
+    path = v_subpath(v_req(a, "path"))
+    return Prepared("btrfs_subvolume_list", a,
+                    f"List Btrfs subvolumes at {path}",
+                    [Cmd(["btrfs", "subvolume", "list", path])])

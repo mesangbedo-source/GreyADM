@@ -78,6 +78,87 @@ def _subvolume_menu(ctx: ModuleContext, path: str) -> None:
                                    "value": val}, ctx._colors)
 
 
+def _list_subvolumes(ctx: ModuleContext, mp: str):
+    """Enumerate subvolumes of the btrfs filesystem containing `mp` via the
+    privileged helper (read-only op).  Returns (subvols, error_message)."""
+    import json
+    from yaist.core.execute import run_helper
+    payload = json.dumps({"root_check": "yes", "confirm": "YES",
+                          "plan": [{"op": "btrfs_subvolume_list",
+                                    "args": {"path": mp}}]})
+    res = run_helper(["--execute"], stdin=payload)
+    if not res.get("ok"):
+        msg = res.get("error") or res.get("aborted") or "helper failed"
+        for r in res.get("results", []):
+            if not r.get("ok"):
+                msg = r.get("error") or msg
+        return None, str(msg)
+    from yaist.core import btrfs_snapshot as bsv
+    out = (res.get("results") or [{}])[0].get("stdout", "")
+    return bsv.parse_subvolume_list(out), ""
+
+
+def _snapshot_manager(ctx: ModuleContext) -> None:
+    """Unified snapshot browser (P0.4): list subvolumes with Timeshift /
+    snapshot markers, and resolve which subvolume owns a path.  Creation
+    and deletion stay in the per-filesystem subvolume menu (they are real
+    mutations that need their own confirmation flow)."""
+    from yaist.core import btrfs_snapshot as bsv
+    while True:
+        action = menu(ctx.stdscr, "Snapshot manager",
+                      [("List subvolumes", "enumerate + Timeshift markers"),
+                       ("Resolve path", "which subvolume owns a path"),
+                       ("Back", "")], ctx._colors)
+        if action in (-1, 2):
+            return
+        mp = text_input(ctx.stdscr, "Filesystem mount point:", False, "/")
+        if not mp:
+            continue
+        subvols, err = _list_subvolumes(ctx, mp)
+        if subvols is None:
+            message_box(ctx.stdscr, "Snapshot manager", [f"ERROR: {err}"], ctx._colors)
+            continue
+        if action == 0:
+            if not subvols:
+                message_box(ctx.stdscr, "Snapshot manager",
+                            [f"no subvolumes found at {mp}"], ctx._colors)
+                continue
+            s = bsv.summarize(subvols)
+            rows = []
+            for sv in subvols:
+                if bsv.is_timeshift(sv):
+                    kind = "timeshift"
+                elif bsv.is_snapshot(sv):
+                    kind = "snapshot"
+                else:
+                    kind = "subvolume"
+                rows.append([str(sv["id"]), sv["path"], kind,
+                             str(sv.get("top_level") or "")])
+            list_view(ctx.stdscr,
+                      f"Subvolumes at {mp}: total={s['total']} "
+                      f"snapshots={s['snapshots']} timeshift={s['timeshift']}",
+                      [("ID", 8), ("Path", 44), ("Type", 10), ("TopLvl", 6)],
+                      rows, ctx._colors)
+        else:  # resolve path
+            if not subvols:
+                message_box(ctx.stdscr, "Snapshot manager",
+                            [f"no subvolumes found at {mp}"], ctx._colors)
+                continue
+            target = text_input(ctx.stdscr,
+                                "Path relative to fs top level (e.g. @home/woxi):",
+                                False, "")
+            if not target:
+                continue
+            sv = bsv.resolve_subvolume(subvols, target)
+            if sv:
+                message_box(ctx.stdscr, "Resolve path",
+                            [f"{target} belongs to subvolume '{sv['path']}' "
+                             f"(ID {sv['id']})"], ctx._colors)
+            else:
+                message_box(ctx.stdscr, "Resolve path",
+                            [f"no subvolume at {mp} owns {target}"], ctx._colors)
+
+
 def run_btrfs(ctx: ModuleContext) -> None:
     import curses
     colors_ok = ctx._colors
@@ -86,7 +167,8 @@ def run_btrfs(ctx: ModuleContext) -> None:
         if not b.get("available"):
             message_box(ctx.stdscr, "Btrfs", [f"unavailable: {b.get('reason')}"], colors_ok)
             return
-        items = [("Filesystems", "List Btrfs filesystems")]
+        items = [("Filesystems", "List Btrfs filesystems"),
+                 ("Snapshot manager", "list/resolve subvolumes, Timeshift")]
         for f in b.get("btrfs", []):
             label = f.get("label") or "(no label)"
             devs = ", ".join(d["path"] for d in f.get("devices", []))
@@ -103,8 +185,10 @@ def run_btrfs(ctx: ModuleContext) -> None:
                 # match by label or device
                 mp = next((m["target"] for m in mounts if fs in str(m.get("source", ""))), "/")
                 _subvolume_menu(ctx, mp)
+        elif idx == 1:
+            _snapshot_manager(ctx)
         else:
-            fi = idx - 1
+            fi = idx - 2
             if 0 <= fi < len(b.get("btrfs", [])):
                 f = b["btrfs"][fi]
                 label = f.get("label") or "(no label)"

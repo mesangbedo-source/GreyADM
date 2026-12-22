@@ -139,5 +139,30 @@ class BtrfsDeviceReplaceTests(unittest.TestCase):
                    "new_device": "/dev/vdc"})
 
 
+class BtrfsSubvolumeListTests(unittest.TestCase):
+    """Read-only enumeration op feeding the snapshot manager."""
+
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_argv(self):
+        p = _prep("btrfs_subvolume_list", {"path": "/"})
+        self.assertEqual(_argv(p), ["btrfs", "subvolume", "list", "/"])
+        self.assertFalse(p.irreversible)
+
+    def test_path_required(self):
+        with self.assertRaises(ValidationError):
+            _prep("btrfs_subvolume_list", {})
+
+    def test_traversal_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("btrfs_subvolume_list", {"path": "/../etc"})
+
+    def test_subvol_mount_path_ok(self):
+        p = _prep("btrfs_subvolume_list", {"path": "/home"})
+        self.assertEqual(_argv(p)[-1], "/home")
+
+
 if __name__ == "__main__":
     unittest.main()

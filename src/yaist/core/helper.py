@@ -106,7 +106,13 @@ def _audit_test() -> bool:
         return False
 
 
-def _run_cmd(c: Cmd) -> tuple[bool, str]:
+def _run_cmd(c: Cmd) -> tuple[bool, str, str]:
+    """Run one command; return (ok, stderr, stdout).
+
+    stdout is captured (truncated) so read-only operations can return data
+    to the UI; when the command redirects to stdout_file, p.stdout is None
+    and the captured text is empty.
+    """
     import subprocess
     stdin = c.stdin if c.stdin is not None else (
         open(c.stdin_file, "rb") if c.stdin_file else None)
@@ -119,6 +125,7 @@ def _run_cmd(c: Cmd) -> tuple[bool, str]:
                            stderr=subprocess.PIPE, text=False, check=False,
                            env=env)
         err = p.stderr.decode(errors="replace")
+        out = p.stdout.decode(errors="replace") if p.stdout else ""
         if c.stdin_file:
             try:
                 stdin.close()
@@ -127,39 +134,37 @@ def _run_cmd(c: Cmd) -> tuple[bool, str]:
         if c.stdout_file:
             stdout.close()
         if p.returncode != 0:
-            return False, f"exit {p.returncode}: {err[:2000]}"
-        return True, err
+            return False, f"exit {p.returncode}: {err[:2000]}", out[:4000]
+        return True, err, out[:4000]
     except FileNotFoundError:
-        return False, f"binary not found: {c.argv[0]}"
+        return False, f"binary not found: {c.argv[0]}", ""
     except OSError as e:
-        return False, str(e)
+        return False, str(e), ""
     finally:
         if c.stdout_file and not stdout.closed:
             stdout.close()
 
 
-def _run_pipeline(pl: Pipeline) -> tuple[bool, str]:
+def _run_pipeline(pl: Pipeline) -> tuple[bool, str, str]:
+    """Run a pipeline; return (ok, stderr, stdout-of-last-stage).
+
+    Each stage is buffered and fed to the next via `input=` (subprocess.run
+    hands back bytes from communicate(), not a stream object)."""
     import subprocess
     env = dict(os.environ)
-    procs = []
-    prev = None
+    prev_out: bytes | None = None
     for c in pl.cmds:
         e = dict(env)
         if c.env:
             e.update(c.env)
-        p = subprocess.run(c.argv, stdin=prev.stdout if prev else None,
+        p = subprocess.run(c.argv, input=prev_out,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            text=False, check=False, env=e)
-        if prev:
-            prev.stdout.close()
         if p.returncode != 0:
-            if prev:
-                prev.terminate()
-                prev.stdout.close()
             return False, f"{c.argv[0]} exit {p.returncode}: " \
-                          f"{p.stderr.decode(errors='replace')[:2000]}"
-        prev = p
-    return True, ""
+                          f"{p.stderr.decode(errors='replace')[:2000]}", ""
+        prev_out = p.stdout or b""
+    return True, "", (prev_out or b"").decode(errors="replace")[:4000]
 
 
 def cmd_execute(stdin_text: str) -> dict:
@@ -204,7 +209,8 @@ def _execute_step(i: int, prep) -> list[dict]:
             _audit("FAIL", prep.op)
             return [{"op": prep.op, "ok": False, "error": f"mkdir {d}: {e}"}]
     try:
-        os.makedirs(KEY_TMP_DIR, exist_ok=True)
+        if prep.ephemeral:
+            os.makedirs(KEY_TMP_DIR, exist_ok=True)
         for e in prep.ephemeral:
             with open(e.path, "wb") as f:
                 os.chmod(e.path, e.mode)
@@ -217,6 +223,7 @@ def _execute_step(i: int, prep) -> list[dict]:
 
     ok = True
     err = ""
+    out = ""
     for a in prep.actions:
         try:
             if isinstance(a, FileEdit):
@@ -229,9 +236,9 @@ def _execute_step(i: int, prep) -> list[dict]:
                 if backup:
                     _audit("BACKUP", backup)
             elif isinstance(a, Pipeline):
-                ok, err = _run_pipeline(a)
+                ok, err, out = _run_pipeline(a)
             else:
-                ok, err = _run_cmd(a)
+                ok, err, out = _run_cmd(a)
         except OSError as e:
             ok, err = False, f"file edit {a.path if isinstance(a, FileEdit) else ''}: {e}"
         if not ok:
@@ -240,7 +247,7 @@ def _execute_step(i: int, prep) -> list[dict]:
     verify_err = ""
     if ok and prep.verify:
         for v in prep.verify:
-            ok2, verr = _run_cmd(v)
+            ok2, verr, _ = _run_cmd(v)
             if not ok2:
                 verify_err = f"verification failed: {verr}"
                 break
@@ -258,6 +265,9 @@ def _execute_step(i: int, prep) -> list[dict]:
             ok, remove_err = False, f"remove: {e}"
     results = [{"op": prep.op, "ok": ok, "error": err or remove_err,
                 "verify": verify_err}]
+    if out:
+        # read-only operations can carry data back to the UI
+        results[0]["stdout"] = out
     _audit("RESULT", f"{prep.op} {'OK' if ok else 'FAILED: ' + (err or remove_err)[:200]}")
     return results
 
