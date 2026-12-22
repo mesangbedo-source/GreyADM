@@ -1314,3 +1314,117 @@ def op_btrfs_defragment(a):
         argv.append("-czstd")
     argv.append(path)
     return Prepared("btrfs_defragment", a, f"Defragment Btrfs path {path}", [Cmd(argv)])
+
+
+# btrfs allocation profiles accepted by mkfs.btrfs -d/-m (kernel 6.12 +
+# btrfs-progs 6.14 support all of these, including the raid1 clone variants
+# and RAID5/6 via the loaded raid456/raid6_pq modules).  "mixed" is not a
+# profile value — it is the --mixed flag, handled separately.
+BTRFS_PROFILES = ("single", "dup", "raid0", "raid1", "raid1c3", "raid1c4",
+                  "raid5", "raid6", "raid10")
+# Courtesy minimum device counts for redundancy profiles.  mkfs.btrfs remains
+# the final authority (it validates and errors with its own message); these
+# only catch the obvious cases before we shell out.  Verified against
+# btrfs-progs 6.14: raid1c3 needs 3 copies, raid1c4 needs 4, RAID6 needs 3.
+_BTRFS_PROFILE_MINDEV = {"raid0": 2, "raid1": 2, "raid1c3": 3, "raid1c4": 4,
+                         "raid5": 2, "raid6": 3, "raid10": 4}
+
+
+@register("btrfs_mkfs", irreversible=True)
+def op_btrfs_mkfs(a):
+    """Create a Btrfs filesystem, optionally multi-device with allocation
+    profiles (single/dup/raid0/raid1/raid1c3/raid1c4/raid5/raid6/raid10/mixed).
+
+    Single-disk multi-partition RAID (P0.3) is expressed by passing several
+    partitions of one disk as `devices` with a redundancy profile.  This is
+    striping/mirroring across partitions for testing — it is NOT physical
+    disk redundancy (they share one spindle) and must not be presented as
+    error correction beyond what the profile provides.
+    """
+    devices = a.get("devices")
+    if isinstance(devices, str):
+        devices = devices.split()
+    if not isinstance(devices, (list, tuple)) or not devices:
+        raise ValidationError("devices: expected a non-empty list of device paths")
+    devices = [v_device(str(d)) for d in devices]
+    for d in devices:
+        storage_safety.assert_destructive_safe(d, "btrfs mkfs")
+
+    data = v_opt(a, "data_profile", "")
+    if data:
+        v_choice(data, BTRFS_PROFILES, "data profile")
+    meta = v_opt(a, "metadata_profile", "")
+    if meta:
+        v_choice(meta, BTRFS_PROFILES, "metadata profile")
+    mixed = bool(a.get("mixed"))
+    if mixed and (data or meta):
+        raise ValidationError("--mixed cannot be combined with explicit profiles")
+    for prof in (data, meta):
+        need = _BTRFS_PROFILE_MINDEV.get(prof)
+        if need and len(devices) < need:
+            raise ValidationError(
+                f"profile {prof} needs at least {need} devices, got {len(devices)}")
+
+    argv = ["mkfs.btrfs"]
+    if a.get("force"):
+        argv.append("-f")
+    label = v_opt(a, "label", "", 255)
+    if label:
+        if not re.match(r"^[A-Za-z0-9_. -]+$", label):
+            raise ValidationError(f"invalid filesystem label: {label!r}")
+        argv += ["-L", label]
+    if mixed:
+        argv.append("--mixed")
+    else:
+        if data:
+            argv += ["-d", data]
+        if meta:
+            argv += ["-m", meta]
+    nodesize = v_opt(a, "nodesize", "")
+    if nodesize:
+        v_choice(nodesize, ("4K", "8K", "16K", "32K", "64K"), "nodesize")
+        argv += ["-n", nodesize]
+    sectorsize = v_opt(a, "sectorsize", "")
+    if sectorsize:
+        v_choice(sectorsize, ("4K", "8K", "16K"), "sectorsize")
+        argv += ["-s", sectorsize]
+    argv += devices
+
+    bits = []
+    if mixed:
+        bits.append("mixed")
+    else:
+        if data:
+            bits.append(f"data={data}")
+        if meta:
+            bits.append(f"metadata={meta}")
+    desc = f"Create btrfs on {', '.join(devices)}"
+    if bits:
+        desc += " (" + ", ".join(bits) + ")"
+    return Prepared("btrfs_mkfs", a, desc, [Cmd(argv)], irreversible=True,
+                    rollback_hint="Existing filesystems on these devices are destroyed.")
+
+
+@register("btrfs_device_replace")
+def op_btrfs_device_replace(a):
+    """Replace a Btrfs device inside a mounted filesystem:
+    `btrfs replace start [-f] <old> <new> <mountpoint>`.
+
+    Only the *new* (target) device is safety-guarded — the old device is by
+    definition part of the mounted filesystem, so guarding it would always
+    refuse.  The operation is cancelable while running.
+    """
+    path = v_subpath(v_req(a, "path"), "mountpoint")
+    old = v_device(v_req(a, "old_device"))
+    new = v_device(v_req(a, "new_device"))
+    if old == new:
+        raise ValidationError("old and new device must differ")
+    storage_safety.assert_destructive_safe(new, "btrfs device replace")
+    argv = ["btrfs", "replace", "start"]
+    if a.get("force"):
+        argv.append("-f")
+    argv += [old, new, path]
+    return Prepared("btrfs_device_replace", a,
+                    f"Replace btrfs device {old} with {new} in {path}",
+                    [Cmd(argv)],
+                    rollback_hint="btrfs replace cancel <mountpoint> while running.")
