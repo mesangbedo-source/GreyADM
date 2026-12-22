@@ -246,6 +246,8 @@ def v_iface(value: str) -> str:
 def v_device(value: str) -> str:
     if not value or not DEVICE_RE.match(value):
         raise ValidationError(f"invalid device path: {value!r}")
+    if any(p in (".", "..") for p in value.split("/")):
+        raise ValidationError(f"invalid device path (relative component): {value!r}")
     return value
 
 
@@ -264,6 +266,8 @@ def v_user(value: str) -> str:
 def v_mountpoint(value: str) -> str:
     if not value or not MOUNT_RE.match(value):
         raise ValidationError(f"invalid mount point: {value!r}")
+    if any(p in (".", "..") for p in value.split("/")):
+        raise ValidationError(f"invalid mount point (relative component): {value!r}")
     return value
 
 

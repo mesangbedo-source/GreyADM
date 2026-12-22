@@ -1,0 +1,202 @@
+"""Prepare-only tests for the partitioner/LVM/RAID ops the TUI exposes.
+
+No disks, no root — argv, validation and guard checks only.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from yaist.core import ops as opsmod  # noqa: E402
+from yaist.core.util import ValidationError  # noqa: E402
+
+
+def _prep(op, args):
+    return opsmod.prepare(op, args)
+
+
+def _argv(p):
+    return list(p.actions[0].argv)
+
+
+class MkfsOpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_ext4_argv(self):
+        p = _prep("mkfs", {"device": "/dev/vdb1", "fstype": "ext4"})
+        self.assertEqual(_argv(p), ["mkfs.ext4", "-F", "/dev/vdb1"])
+        self.assertTrue(p.irreversible)
+
+    def test_label(self):
+        p = _prep("mkfs", {"device": "/dev/vdb1", "fstype": "ext4",
+                           "label": "data"})
+        self.assertEqual(_argv(p), ["mkfs.ext4", "-F", "-L", "data",
+                                    "/dev/vdb1"])
+
+    def test_bad_label_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("mkfs", {"device": "/dev/vdb1", "fstype": "ext4",
+                           "label": "bad;label"})
+
+    def test_swap(self):
+        p = _prep("mkfs", {"device": "/dev/vdb2", "fstype": "swap"})
+        self.assertEqual(_argv(p), ["mkswap", "/dev/vdb2"])
+
+    def test_os_disk_guarded(self):
+        with self.assertRaises(ValidationError):
+            _prep("mkfs", {"device": "/dev/vda", "fstype": "ext4"})
+
+
+class MountOpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_mount_argv(self):
+        p = _prep("mount", {"source": "/dev/vdb1", "target": "/mnt/data"})
+        self.assertEqual(_argv(p), ["mount", "/dev/vdb1", "/mnt/data"])
+        self.assertIn("/mnt/data", p.mkdirs)
+
+    def test_mount_uuid_source(self):
+        p = _prep("mount", {"source": "UUID=abcd-1234",
+                            "target": "/mnt/data"})
+        self.assertEqual(_argv(p), ["mount", "UUID=abcd-1234", "/mnt/data"])
+
+    def test_mount_bad_source(self):
+        with self.assertRaises(ValidationError):
+            _prep("mount", {"source": "/etc/passwd", "target": "/mnt/x"})
+
+    def test_umount_target(self):
+        p = _prep("umount", {"target": "/mnt/data"})
+        self.assertEqual(_argv(p), ["umount", "/mnt/data"])
+
+    def test_umount_source_device(self):
+        p = _prep("umount", {"source": "/dev/vdb1"})
+        self.assertEqual(_argv(p), ["umount", "/dev/vdb1"])
+
+
+class FstabOpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_fstab_add_uuid(self):
+        p = _prep("fstab_add", {"device": "UUID=abcd", "mountpoint": "/mnt/d",
+                                "fstype": "ext4"})
+        edit = p.actions[0]
+        self.assertEqual(edit.path, "/etc/fstab")
+        self.assertIn("UUID=abcd /mnt/d ext4 defaults 0 2", edit.content)
+
+    def test_fstab_add_rejects_bad_device(self):
+        with self.assertRaises(ValidationError):
+            _prep("fstab_add", {"device": "/etc/passwd",
+                                "mountpoint": "/mnt/x", "fstype": "ext4"})
+
+    def test_fstab_add_rejects_bad_mountpoint(self):
+        with self.assertRaises(ValidationError):
+            _prep("fstab_add", {"device": "UUID=abcd",
+                                "mountpoint": "/mnt/../etc", "fstype": "ext4"})
+
+
+class LvmOpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_pvcreate(self):
+        p = _prep("pvcreate", {"device": "/dev/vdb"})
+        self.assertEqual(_argv(p), ["pvcreate", "/dev/vdb"])
+        self.assertTrue(p.irreversible)
+
+    def test_vgcreate(self):
+        p = _prep("vgcreate", {"vg": "vg0", "devices": ["/dev/vdb"]})
+        self.assertEqual(_argv(p), ["vgcreate", "vg0", "/dev/vdb"])
+
+    def test_lvcreate_linear(self):
+        p = _prep("lvcreate", {"vg": "vg0", "name": "lv0", "size": "10G"})
+        self.assertEqual(_argv(p), ["lvcreate", "-n", "lv0", "-L", "10G",
+                                    "vg0"])
+
+    def test_lvcreate_needs_size(self):
+        with self.assertRaises(ValidationError):
+            _prep("lvcreate", {"vg": "vg0", "name": "lv0"})
+
+    def test_lvremove(self):
+        p = _prep("lvremove", {"lv": "vg0/lv0"})
+        self.assertEqual(_argv(p), ["lvremove", "-f", "vg0/lv0"])
+        self.assertTrue(p.irreversible)
+
+    def test_lvextend(self):
+        p = _prep("lvextend", {"lv": "vg0/lv0", "size": "+5G"})
+        self.assertEqual(_argv(p), ["lvextend", "-L", "+5G", "vg0/lv0", "-r"])
+
+
+class MdOpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_mdadm_create_raid1(self):
+        p = _prep("mdadm_create", {"device": "/dev/md0", "level": "raid1",
+                                   "raid_devices": 2,
+                                   "devices": ["/dev/vdb", "/dev/vdc"]})
+        argv = _argv(p)
+        self.assertEqual(argv[:5], ["mdadm", "--create", "/dev/md0", "--run",
+                                    "--level=raid1"])
+        self.assertIn("--raid-devices=2", argv)
+        self.assertIn("/dev/vdb", argv)
+        self.assertIn("/dev/vdc", argv)
+        self.assertTrue(p.irreversible)
+
+    def test_mdadm_create_too_few_members(self):
+        with self.assertRaises(ValidationError):
+            _prep("mdadm_create", {"device": "/dev/md0", "level": "raid1",
+                                   "raid_devices": 2,
+                                   "devices": ["/dev/vdb"]})
+
+    def test_mdadm_create_os_member_guarded(self):
+        with self.assertRaises(ValidationError):
+            _prep("mdadm_create", {"device": "/dev/md0", "level": "raid1",
+                                   "raid_devices": 2,
+                                   "devices": ["/dev/vda", "/dev/vdb"]})
+
+    def test_mdadm_grow(self):
+        p = _prep("mdadm_grow", {"device": "/dev/md0", "raid_devices": 3})
+        self.assertEqual(_argv(p), ["mdadm", "--grow", "/dev/md0",
+                                    "--raid-devices=3"])
+
+    def test_mdadm_stop(self):
+        p = _prep("mdadm_stop", {"device": "/dev/md0"})
+        self.assertEqual(_argv(p), ["mdadm", "--stop", "/dev/md0"])
+
+
+class TraversalGuardTests(unittest.TestCase):
+    """v_device/v_mountpoint must reject '.'/'..' path components."""
+
+    def test_device_traversal_rejected(self):
+        from yaist.core.util import v_device
+        with self.assertRaises(ValidationError):
+            v_device("/dev/../etc/passwd")
+        with self.assertRaises(ValidationError):
+            v_device("/dev/./vdb")
+
+    def test_mountpoint_traversal_rejected(self):
+        from yaist.core.util import v_mountpoint
+        with self.assertRaises(ValidationError):
+            v_mountpoint("/mnt/../etc")
+
+    def test_valid_paths_still_ok(self):
+        from yaist.core.util import v_device, v_mountpoint
+        self.assertEqual(v_device("/dev/vdb1"), "/dev/vdb1")
+        self.assertEqual(v_device("/dev/mapper/vg-lv"), "/dev/mapper/vg-lv")
+        self.assertEqual(v_mountpoint("/mnt/data"), "/mnt/data")
+        self.assertEqual(v_mountpoint("/"), "/")
+
+
+if __name__ == "__main__":
+    unittest.main()
