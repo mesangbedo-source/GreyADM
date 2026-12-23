@@ -61,14 +61,16 @@ def _packages(ctx: ModuleContext, mode: str = "installed"):
                          _section(pkg)])
         return cols, rows, ""
     # fallback: dpkg-query (always present when dpkg is).  Real control
-    # characters are passed through argv, never via a shell.
-    fmt = "${Package}\x01${Version}\x01${Status}\x00"
+    # characters are passed through argv, never via a shell.  The record
+    # separator must be non-null: subprocess argv cannot carry a NUL byte
+    # (ValueError: embedded null byte), so use 0x02 (STX) not 0x00.
+    fmt = "${Package}\x01${Version}\x01${Status}\x02"
     rc, out, err = run(["dpkg-query", "-W", "-f=" + fmt])
     if rc != 0:
         return [], [], "dpkg-query failed: " + err
     cols = [("name", 24), ("version", 16), ("status", 12), ("section", 20)]
     rows = []
-    for rec in out.split("\x00"):
+    for rec in out.split("\x02"):
         fields = rec.split("\x01")
         if len(fields) < 3:
             continue
