@@ -5,6 +5,7 @@ import os
 import re
 
 from yaist.modules import register_module
+from yaist.modules import software as _pkgmod
 from yaist.modules.base import (
     ModuleContext, confirm, list_view, menu, message_box, run, run_operation,
     text_input,
@@ -20,7 +21,10 @@ def _kernel_menu(ctx: ModuleContext) -> None:
                   [("Update initramfs", ""), ("Set GRUB default", "current kernel"),
                    ("List installed kernels", ""), ("Back", "")], colors_ok)
     if action == 0:
-        run_operation(ctx.stdscr, ctx, "initramfs_update", {}, colors_ok)
+        # initramfs_update is Debian-only (update-initramfs); route to the
+        # dracut equivalent on rpm hosts (F45-D04).
+        run_operation(ctx.stdscr, ctx, _pkgmod._op_for("initramfs_update"),
+                      {}, colors_ok)
     elif action == 1:
         run_operation(ctx.stdscr, ctx, "grub_default_set",
                       {"key": "GRUB_DEFAULT", "value": "0"}, colors_ok)

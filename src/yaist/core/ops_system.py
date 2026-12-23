@@ -368,6 +368,23 @@ def op_initramfs_update(a):
     return Prepared("initramfs_update", a, "Update initramfs", [Cmd(argv)])
 
 
+@register("initramfs_update_dracut")
+def op_initramfs_update_dracut(a):
+    # Fedora/rpm analog of initramfs_update (F45-D04): dracut is the
+    # Fedora default initramfs tool; --regenerate-all mirrors -k all and
+    # --kver mirrors -k <version>.
+    kernel = v_opt(a, "kernel")
+    if kernel:
+        if not re.match(r"^[A-Za-z0-9_.+-]+$", kernel):
+            raise ValidationError("invalid kernel version")
+        argv = ["dracut", "-f", "--kver", kernel]
+        desc = f"Regenerate initramfs for {kernel} (dracut)"
+    else:
+        argv = ["dracut", "--regenerate-all", "-f"]
+        desc = "Regenerate all initramfs images (dracut)"
+    return Prepared("initramfs_update_dracut", a, desc, [Cmd(argv)])
+
+
 # ---------------- host / time / locale / keyboard ----------------
 
 @register("hostname_set")

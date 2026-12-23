@@ -39,8 +39,9 @@ def _pkg_backend() -> str:
     return "none"
 
 
-# apt op -> dnf op routing for rpm hosts (F45-D02 follow-up): every apt
-# operation the module offers has a dnf equivalent, selected by backend.
+# apt/system op -> rpm-equivalent routing for rpm hosts (F45-D02
+# follow-up + F45-D04): every op the modules offer has a backend
+# equivalent, selected by tooling.
 _OP_ROUTE = {
     "apt_install": "dnf_install",
     "apt_remove": "dnf_remove",
@@ -51,6 +52,7 @@ _OP_ROUTE = {
     "apt_upgrade": "dnf_upgrade",
     "apt_clean": "dnf_clean",
     "apt_autoremove": "dnf_autoremove",
+    "initramfs_update": "initramfs_update_dracut",
 }
 
 

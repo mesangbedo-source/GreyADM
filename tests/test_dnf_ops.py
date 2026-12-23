@@ -337,5 +337,48 @@ class AiRoutingTests(unittest.TestCase):
             self.assertEqual(ai_kernel._pkg_glob(), "*.rpm")
 
 
+class InitramfsDracutTests(unittest.TestCase):
+    """initramfs_update_dracut is the rpm-host analog of the Debian-only
+    initramfs_update (update-initramfs); the Debian op stays byte-identical."""
+
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_regenerate_all(self):
+        p = _prep("initramfs_update_dracut", {})
+        self.assertEqual(_argv(p), ["dracut", "--regenerate-all", "-f"])
+
+    def test_specific_kernel(self):
+        p = _prep("initramfs_update_dracut", {"kernel": "6.8.0-1.fc45.x86_64"})
+        self.assertEqual(_argv(p), ["dracut", "-f", "--kver", "6.8.0-1.fc45.x86_64"])
+
+    def test_invalid_kernel_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("initramfs_update_dracut", {"kernel": "x; rm -rf /"})
+
+    def test_debian_op_unchanged(self):
+        self.assertEqual(_argv(_prep("initramfs_update", {})),
+                         ["update-initramfs", "-u", "-k", "all"])
+        self.assertEqual(_argv(_prep("initramfs_update", {"kernel": "6.8.0"})),
+                         ["update-initramfs", "-u", "-k", "6.8.0"])
+
+    def test_route_and_op_for(self):
+        from yaist.modules import software
+        self.assertEqual(software._OP_ROUTE["initramfs_update"],
+                         "initramfs_update_dracut")
+        self.assertIn("initramfs_update_dracut", opsmod.REGISTRY)
+        with mock.patch.object(software, "_pkg_backend", return_value="rpm"):
+            self.assertEqual(software._op_for("initramfs_update"),
+                             "initramfs_update_dracut")
+        with mock.patch.object(software, "_pkg_backend", return_value="apt"):
+            self.assertEqual(software._op_for("initramfs_update"),
+                             "initramfs_update")
+
+    def test_bootloader_imports_clean(self):
+        # bootloader routes through software._op_for; import must not cycle.
+        from yaist.modules import bootloader  # noqa: F401
+
+
 if __name__ == "__main__":
     unittest.main()
