@@ -161,9 +161,16 @@ class TuiApp:
         env.update({"PYTHONPATH": SRC, "TERM": self.term,
                     "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
         env.update(self.env_extra)
+        # Phase-8b executable discipline: YAIST_E2E_LAUNCH (e.g.
+        # /usr/bin/yaist) runs the INSTALLED package instead of the source
+        # checkout; the launcher sets its own PYTHONPATH.
+        launch = os.environ.get("YAIST_E2E_LAUNCH")
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             try:
+                if launch:
+                    env.pop("PYTHONPATH", None)
+                    os.execvpe(launch, [launch], env)
                 os.execvpe(sys.executable, [sys.executable] + self.argv, env)
             except Exception:
                 os._exit(127)

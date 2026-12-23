@@ -13,6 +13,7 @@ assembles `\\E[B`.
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -46,6 +47,16 @@ def clean(data: bytes) -> str:
 
 class YaiST:
     def __init__(self, cols: int = 140, rows: int = 40):
+        # Phase-8b executable discipline: YAIST_E2E_LAUNCH runs the
+        # INSTALLED package (launcher sets its own PYTHONPATH).
+        launch = os.environ.get("YAIST_E2E_LAUNCH")
+        if launch:
+            self.child = pexpect.spawn(
+                launch, cwd="/",
+                dimensions=(rows, cols), encoding=None, timeout=30,
+                env={"TERM": "linux", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+                     "LANG": "C.UTF-8", "HOME": str(Path.home())})
+            return
         self.child = pexpect.spawn(
             sys.executable, ["-m", "yaist"], cwd=SRC,
             dimensions=(rows, cols), encoding=None, timeout=30,

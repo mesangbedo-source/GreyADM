@@ -18,6 +18,7 @@ Navigation is driven purely by keyboard injection (``press``/``type``).
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import sys
 from pathlib import Path
@@ -56,7 +57,12 @@ class App:
     async def open(self, **kw):
         env = {"TERM": "linux"}          # see module docstring: host xterm-256color
         env.update(kw.pop("env", None) or {})   # terminfo maps Down to \E[1;2B
-        await self.tui.start([sys.executable, "-m", "yaist"], cwd=SRC,
+        # Phase-8b executable discipline: YAIST_E2E_LAUNCH runs the
+        # INSTALLED package (launcher sets its own PYTHONPATH).
+        launch = os.environ.get("YAIST_E2E_LAUNCH")
+        cmd = [launch] if launch else [sys.executable, "-m", "yaist"]
+        cwd = "/" if launch else SRC
+        await self.tui.start(cmd, cwd=cwd,
                              cols=self.cols, rows=self.nrows, env=env, **kw)
         await self.tui.wait_for_text("YaiST Control Centre", timeout=15)
         # the title is painted before both panes; wait for the category list
