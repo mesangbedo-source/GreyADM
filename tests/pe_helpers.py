@@ -48,20 +48,19 @@ def clean(data: bytes) -> str:
 class YaiST:
     def __init__(self, cols: int = 140, rows: int = 40):
         # Phase-8b executable discipline: YAIST_E2E_LAUNCH runs the
-        # INSTALLED package (launcher sets its own PYTHONPATH).
+        # INSTALLED package (launcher sets its own PYTHONPATH); default is
+        # the source checkout (venv python -m yaist, cwd=SRC).
+        env = {"TERM": "linux", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+               "LANG": "C.UTF-8", "HOME": str(Path.home())}
         launch = os.environ.get("YAIST_E2E_LAUNCH")
         if launch:
-            self.child = pexpect.spawn(
-                launch, cwd="/",
-                dimensions=(rows, cols), encoding=None, timeout=30,
-                env={"TERM": "linux", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
-                     "LANG": "C.UTF-8", "HOME": str(Path.home())})
-            return
-        self.child = pexpect.spawn(
-            sys.executable, ["-m", "yaist"], cwd=SRC,
-            dimensions=(rows, cols), encoding=None, timeout=30,
-            env={"TERM": "linux", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
-                 "LANG": "C.UTF-8", "HOME": str(Path.home())})
+            self.child = pexpect.spawn(launch, cwd="/",
+                                       dimensions=(rows, cols),
+                                       encoding=None, timeout=30, env=env)
+        else:
+            self.child = pexpect.spawn(sys.executable, ["-m", "yaist"],
+                                       cwd=SRC, dimensions=(rows, cols),
+                                       encoding=None, timeout=30, env=env)
         # pexpect drives the PTY; pyte only renders it into a cell grid so
         # assertions read the screen a real terminal would show.  curses
         # repaints incrementally, so the raw byte stream alone is not enough.
