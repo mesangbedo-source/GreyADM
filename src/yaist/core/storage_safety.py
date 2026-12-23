@@ -16,11 +16,16 @@ The guards are used by destructive storage operations (defense in depth with
 the TUI) so that an OS disk or a busy device is refused even when the caller
 only checked "is it mounted".
 
-One deliberate exemption (QA-D8): mdadm member replacement may swap
-partitions of the same non-OS disk — single-disk multi-partition RAID is a
-supported target.  ``assert_destructive_safe(member_sibling=...)`` waives
-the MD-member-parent-disk protection only for that tightly scoped case;
-OS disks, mounted/swap parents and whole-disk targets stay refused.
+MD-member scoping (F45-D10): a disk hosting active MD members stays
+protected as a WHOLE DISK target (never destroy a disk that backs an
+active array), and each member partition stays protected individually —
+but the membership does NOT extend to unrelated sibling partitions on
+the same disk (single-disk multi-partition workflows are a supported
+target).  The QA-D8 exemption ``assert_destructive_safe(member_sibling=
+...)`` (mdadm member replacement) remains wired for the member-swap
+case; since F45-D10 free siblings are no longer protected at all, the
+waiver is defence-in-depth on that path.  OS disks, mounted/swap
+parents and whole-disk targets stay refused.
 """
 from __future__ import annotations
 
@@ -243,21 +248,45 @@ def is_os_disk(name: str) -> bool:
     return parent_disk(n) in os_disks() or n in os_disks()
 
 
+def _parent_protects_partitions(pd: str) -> bool:
+    """F45-D10 scoping: does a parent disk protect its partitions?
+
+    OS/boot disks and disks backing mounted/swap devices protect every
+    partition of theirs.  MD membership deliberately does NOT: members
+    are protected individually (protected_partitions()/in_use()) and the
+    disk itself stays refused as a whole-disk target (protected_disks()),
+    so unrelated sibling partitions of an MD-hosting disk must remain
+    operable (single-disk multi-partition workflows are supported).
+    """
+    if pd in os_disks():
+        return True
+    for source in list(mounted_devices()) + list(swap_devices()):
+        n = _strip_dev(source)
+        if n and parent_disk(n) == pd:
+            return True
+    return False
+
+
 def is_protected(name: str) -> bool:
     """True if `name` (disk or partition) must not be destructively modified.
 
-    A partition is protected when its parent disk is an OS/boot disk, or when
-    the partition itself is mounted/swap/RAID. A whole disk is protected when
-    it is an OS/boot disk or backs any mounted/swap device.
+    A partition is protected when its parent disk is an OS/boot disk or
+    backs mounted/swap devices, or when the partition itself is
+    mounted/swap/RAID. A whole disk is protected when it is an OS/boot
+    disk or backs any mounted/swap device or MD member. The MD-member
+    claim applies to the disk itself and to the members, not to
+    unrelated sibling partitions (F45-D10).
     """
     n = _strip_dev(_resolve(name)) or (name or "")
     if not n:
         return False
-    pd = parent_disk(n)
     dev_path = f"/dev/{n}"
     if dev_path in protected_partitions():
         return True
-    if n in protected_disks() or pd in protected_disks():
+    if n in protected_disks():
+        return True
+    pd = parent_disk(n)
+    if pd and pd != n and _parent_protects_partitions(pd):
         return True
     return False
 
@@ -321,6 +350,8 @@ def assert_destructive_safe(dev: str, op: str = "operation",
     same whole disk that is not an OS/boot disk, backs no mounted or swap
     device, and the sibling is the active MD member, the parent-disk
     protection is waived for `dev` (single-disk multi-partition RAID).
+    Since F45-D10 free sibling partitions of an MD-hosting disk are not
+    protected at all, the waiver is defence-in-depth on this path.
     All other refusals — in-use devices, OS disks, whole-disk targets —
     stand.
     """
