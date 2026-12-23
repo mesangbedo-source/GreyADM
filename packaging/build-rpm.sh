@@ -47,7 +47,7 @@ fi
 podman run --rm "${RUN_ENV[@]}" \
   -v "$TARBALL:/tmp/$(basename "$TARBALL"):Z" -v "$PWD/$OUT:/out:Z" "$IMAGE" \
   bash -c "dnf -y ${DNF_OPTS[*]} install rpm-build tar && \
-    rpmbuild -tb /tmp/$(basename "$TARBALL") --define '_topdir /tmp/rb' && \
+    rpmbuild -ba /tmp/$(basename "$TARBALL") --define '_topdir /tmp/rb' && \
     cp /tmp/rb/RPMS/noarch/*.rpm /tmp/rb/SRPMS/*.rpm /out/"
 
 echo "built: $OUT/yaist-$VERSION-1*.rpm (+ .src.rpm)"

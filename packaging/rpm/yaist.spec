@@ -2,7 +2,7 @@
 # Build: use packaging/build-rpm.sh (repo root) — it stages a clean source
 # tree via `git archive HEAD src/` (tracked files only: no venv,
 # __pycache__, QA artifacts, screenshots, legacy/ or packaged binaries),
-# adds this spec at the tarball top level, and runs rpmbuild -tb inside
+# adds this spec at the tarball top level, and runs rpmbuild -ba inside
 # registry.fedoraproject.org/fedora:45 via rootless podman:
 #   bash packaging/build-rpm.sh 0.4.4        # -> build/rpm/*.rpm
 #
