@@ -1,4 +1,4 @@
-# YaiST Operation Reference
+# YaIST Operation Reference
 
 **Generated:** 2026-12-16  
 **Total operations:** 234  

@@ -1,7 +1,7 @@
-# YaiST VM Migration — Handover
+# YaIST VM Migration — Handover
 
 Date: 2026-12-22. This VM (`woxi@192.168.122.218`, yaistDebian, Debian 13) is the
-**exclusive** YaiST development / testing / execution environment (see AGENTS.md).
+**exclusive** YaIST development / testing / execution environment (see AGENTS.md).
 
 ## Repository
 - Active repo: `/home/woxi/yaist` (full clone: git history, branches, uncommitted changes preserved; HEAD `3ea74c5`).

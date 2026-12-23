@@ -1,4 +1,4 @@
-# YaiST Installation and Usage
+# YaIST Installation and Usage
 
 **Version:** 0.2.4  
 **Platform:** Linux Mint 22.3 (Zena), Ubuntu 24.04, Debian 12+  

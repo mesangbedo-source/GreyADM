@@ -26,7 +26,7 @@ hardcoded):
 "Remote VM host (libvirt over SSH)" lists VMs, networks and storage pools
 via virsh connection URIs `qemu+ssh://user@host/system`. virsh runs
 locally and tunnels over SSH; the remote machine needs libvirtd only —
-no virt-manager, no YaiST. VM actions (start/shutdown/etc.) go through
+no virt-manager, no YaIST. VM actions (start/shutdown/etc.) go through
 the `virt_domain_action` op with a validated `uri` argument. Unavailable
 libvirt/permissions/connection failures are reported as messages.
 

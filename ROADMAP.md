@@ -1,4 +1,4 @@
-# YaiST Development Registry
+# YaIST Development Registry
 
 **Updated:** 2026-12-16  
 **Status:** Active development on Linux Mint 22.3 (Zena)  

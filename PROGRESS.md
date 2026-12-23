@@ -1,4 +1,4 @@
-# YaiST Progress Log
+# YaIST Progress Log
 
 **Updated:** 2026-12-16  
 **Current Milestone:** 0.2.x — YaST Control Centre and Modular Backend
