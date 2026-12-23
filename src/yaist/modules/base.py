@@ -267,6 +267,7 @@ def search_menu(stdscr, title: str, items: list[tuple[str, str]],
     filtered = list(range(len(items)))
     idx = 0
     query = ""
+    searching = False
     while True:
         h, w = stdscr.getmaxyx()
         visible = h - 4
@@ -305,10 +306,12 @@ def search_menu(stdscr, title: str, items: list[tuple[str, str]],
                                ("q/Esc", "back")], colors_ok)
         stdscr.refresh()
         key = stdscr.getch()
-        if key in (ord("q"), ord("Q")) and not query:
+        if key in (ord("q"), ord("Q")) and not searching:
             return -1
         elif key in (27, curses.KEY_ENTER, 10, 13):
-            if key == 27 and query:
+            if key == 27 and searching:
+                # Esc exits search mode first; a second Esc closes (F45-R05).
+                searching = False
                 query = ""
                 filtered = list(range(len(items)))
                 idx = 0
@@ -318,14 +321,15 @@ def search_menu(stdscr, title: str, items: list[tuple[str, str]],
             if key == 27:
                 return -1
         elif key == ord("/"):
+            searching = True
             query = ""
             filtered = list(range(len(items)))
             idx = 0
-        elif query and key in (curses.KEY_BACKSPACE, 127, 8):
+        elif searching and key in (curses.KEY_BACKSPACE, 127, 8):
             query = query[:-1]
             _apply_search(items, query, filtered)
             idx = min(idx, len(filtered) - 1)
-        elif query and 32 <= key < 127:
+        elif searching and 32 <= key < 127:
             query += chr(key)
             _apply_search(items, query, filtered)
             idx = min(idx, len(filtered) - 1)
@@ -492,6 +496,7 @@ def list_view(stdscr, title: str, columns: list[tuple[str, int]], rows: list[lis
     scroll = 0
     hcol = 0
     query = ""
+    searching = False
     shown = list(range(len(rows)))
     while True:
         h, w = stdscr.getmaxyx()
@@ -529,24 +534,31 @@ def list_view(stdscr, title: str, columns: list[tuple[str, int]], rows: list[lis
                                ("↑↓", "scroll"), ("Esc", "back")], colors_ok)
         stdscr.refresh()
         key = stdscr.getch()
-        if key in (27, ord("q")):
+        if key in (27, ord("q")) and not searching:
             return
-        elif key in (curses.KEY_LEFT, ord("h")):
+        elif searching and key == 27:
+            # Esc exits search mode first; a second Esc closes the view
+            # (F45-R05).
+            searching = False
+            query = ""
+            _filter_rows(rows, query, shown)
+        elif not searching and key in (curses.KEY_LEFT, ord("h")):
             hcol = (hcol - 1) % len(columns)
-        elif key in (curses.KEY_RIGHT, ord("l")):
+        elif not searching and key in (curses.KEY_RIGHT, ord("l")):
             hcol = (hcol + 1) % len(columns)
-        elif key == ord("s") and sortable:
+        elif not searching and key == ord("s") and sortable:
             ci = hcol
             try:
                 shown.sort(key=lambda r: str(rows[r][ci] if ci < len(rows[r]) else ""))
             except Exception:
                 pass
         elif key == ord("/"):
+            searching = True
             query = ""
-        elif query and key in (curses.KEY_BACKSPACE, 127, 8):
+        elif searching and key in (curses.KEY_BACKSPACE, 127, 8):
             query = query[:-1]
             _filter_rows(rows, query, shown)
-        elif query and 32 <= key < 127:
+        elif searching and 32 <= key < 127:
             query += chr(key)
             _filter_rows(rows, query, shown)
         elif key in (curses.KEY_UP, ord("k")):
