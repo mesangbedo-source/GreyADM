@@ -27,6 +27,8 @@ git archive HEAD src/ | tar -x -C "$STAGE/yaist-$VERSION"
 cp packaging/rpm/yaist.spec "$STAGE/yaist-$VERSION/"
 TARBALL="$STAGE/yaist-$VERSION.tar.gz"
 tar czf "$TARBALL" -C "$STAGE" "yaist-$VERSION"
+mkdir -p "$OUT"
+cp "$TARBALL" "$OUT/"   # provenance: exact source tarball of this build
 
 # sanity: the staged tree must not carry anything outside src/ + spec
 if [ -n "$(git -C . status --porcelain)" ]; then
