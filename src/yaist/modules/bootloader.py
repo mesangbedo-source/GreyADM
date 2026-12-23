@@ -8,7 +8,7 @@ from yaist.modules import register_module
 from yaist.modules import software as _pkgmod
 from yaist.modules.base import (
     ModuleContext, confirm, list_view, menu, message_box, run, run_operation,
-    text_input,
+    section_lines, text_input,
 )
 
 
@@ -89,16 +89,16 @@ def _system_info(ctx: ModuleContext) -> None:
     lines = []
     rc, out, err = run(["lscpu"])
     if rc == 0:
-        lines.extend(["CPU:", out[:2000]])
+        lines.extend(section_lines(out, "CPU:", 40))
     rc, out, err = run(["free", "-h"])
     if rc == 0:
-        lines.extend(["", "Memory:", out])
+        lines.extend(["", *section_lines(out, "Memory:", 10)])
     rc, out, err = run(["lsblk", "-o", "NAME,SIZE,TYPE,MOUNTPOINT"])
     if rc == 0:
-        lines.extend(["", "Block devices:", out])
+        lines.extend(["", *section_lines(out, "Block devices:", 30)])
     rc, out, err = run(["uname", "-a"])
     if rc == 0:
-        lines.extend(["", "Kernel:", out])
+        lines.extend(["", *section_lines(out, "Kernel:", 5)])
     message_box(ctx.stdscr, "System information", lines, colors_ok)
 
 

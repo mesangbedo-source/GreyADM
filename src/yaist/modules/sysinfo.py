@@ -15,7 +15,7 @@ from __future__ import annotations
 from yaist.core import ai
 from yaist.modules import register_module
 from yaist.modules.base import (
-    ModuleContext, have, host_label, menu, message_box, run,
+    ModuleContext, have, host_label, menu, message_box, run, section_lines,
 )
 
 
@@ -26,16 +26,14 @@ def collect_full_report() -> list[str]:
         rc, out, err = run(["inxi", "--tty", "-c", "0", "-F"], timeout=60)
         if rc == 0 and out.strip():
             return out.splitlines()
-    lines.append(f"### uname\n{run(['uname', '-a'])[1].strip()}")
+    lines.extend(section_lines(run(['uname', '-a'])[1].strip(), "### uname", 5))
     for label, argv in [("lscpu", ["lscpu"]), ("memory", ["free", "-h"]),
                         ("block devices", ["lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS"]),
                         ("filesystems", ["df", "-h", "-x", "tmpfs", "-x", "devtmpfs"]),
                         ("pci", ["lspci"]), ("usb", ["lsusb"])]:
         rc, out, err = run(argv, timeout=30)
         body = (out or err).strip()
-        if len(body) > 3000:
-            body = body[:3000] + "\n... [truncated]"
-        lines.append(f"### {label}\n{body}")
+        lines.extend(section_lines(body, f"### {label}", 60))
     return lines
 
 

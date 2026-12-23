@@ -11,7 +11,7 @@ import shutil
 from yaist.modules import register_module
 from yaist.modules.base import (
     ModuleContext, have, list_view, menu, message_box, run, search_menu,
-    text_input,
+    section_lines, text_input,
 )
 
 MENU_ITEMS = [
@@ -30,16 +30,16 @@ def _hardware_info(ctx: ModuleContext) -> None:
     lines = []
     rc, out, err = run(["lscpu"])
     if rc == 0:
-        lines.extend(["CPU:", out[:2000]])
+        lines.extend(section_lines(out, "CPU:", 40))
     rc, out, err = run(["lsusb"])
     if rc == 0:
-        lines.extend(["", "USB:", out[:1000]])
+        lines.extend(["", *section_lines(out, "USB:", 20)])
     rc, out, err = run(["lspci"])
     if rc == 0:
-        lines.extend(["", "PCI:", out[:2000]])
+        lines.extend(["", *section_lines(out, "PCI:", 40)])
     rc, out, err = run(["sensors"])
     if rc == 0:
-        lines.extend(["", "Sensors:", out])
+        lines.extend(["", *section_lines(out, "Sensors:", 40)])
     message_box(ctx.stdscr, "Hardware information", lines, colors_ok)
 
 

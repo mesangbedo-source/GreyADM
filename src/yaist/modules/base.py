@@ -75,10 +75,25 @@ def run(argv: list[str], timeout: int = 20, input_text: str | None = None) -> tu
 
 
 def redact(text: str, secrets: list[str]) -> str:
+    out = text
     for s in secrets:
         if s:
-            text = text.replace(s, "<redacted>")
-    return text
+            out = out.replace(s, "<redacted>")
+    return out
+
+
+def section_lines(out: str, heading: str = "", max_lines: int = 40) -> list[str]:
+    """Command output -> display lines for message_box (F45-R01/R03).
+
+    message_box renders one list element per screen row: a single element
+    with embedded '\\n' spills across rows (addnstr cursor movement) and
+    merges/overwrites sections. Split into lines and cap by LINE count —
+    a char-slice cap (e.g. out[:2000]) cuts mid-line instead."""
+    ls = out.splitlines()
+    parts = ([heading] if heading else []) + ls[:max_lines]
+    if len(ls) > max_lines:
+        parts.append(f"... [truncated: {len(ls) - max_lines} more lines]")
+    return parts
 
 
 # ---------------------------------------------------------------- curses widgets
