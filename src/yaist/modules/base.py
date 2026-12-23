@@ -173,7 +173,9 @@ def status_line(stdscr, y: int, text: str, colors_ok: bool = True) -> None:
     import curses
     h, w = stdscr.getmaxyx()
     try:
-        stdscr.addnstr(y, 0, text[:w - 1], w - 1, attr_color(stdscr, colors_ok, 4))
+        # x=2 inset: clear the left border column, same as draw_keyhints
+        # (F45-R06; x=0 overwrote the frame's left border on the row).
+        stdscr.addnstr(y, 2, text[:w - 3], w - 3, attr_color(stdscr, colors_ok, 4))
     except curses.error:
         pass
 

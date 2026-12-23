@@ -11,6 +11,7 @@ Pins:
   test_listview_esc_exits_search        — FAILS pre-fix (post-fix contract:
                                           first Esc exits search, 2nd closes)
   test_searchmenu_search_activates      — FAILS pre-fix
+  test_searchmenu_status_border_intact  — FAILS pre-fix (F45-R06)
   test_listview_sort_key_not_searching  — regression (passes pre/post)
 
 Run: .venv/bin/python -m pytest tests/test_search_input.py -q   (PTY)
@@ -130,6 +131,24 @@ async def test_searchmenu_search_activates():
         await app.tui.type("zzz9")
         await asyncio.sleep(0.4)
         assert "/zzz9" in app.text(), f"search_menu query not activated"
+    finally:
+        await app.tui.stop()
+
+
+async def test_searchmenu_status_border_intact():
+    """F45-R06: the status row keeps its left border column while a query
+    is active (status_line used to write at x=0, same class as R02)."""
+    app = await _open_services_timers()
+    try:
+        await app.tui.type("/")
+        await asyncio.sleep(0.2)
+        await app.tui.type("zzz9")
+        await asyncio.sleep(0.4)
+        text = app.text()
+        assert "/zzz9" in text, "query not activated"
+        status_row = next(r for r in app.rows() if "/zzz9" in r)
+        assert status_row[0] in "│┌┐└┘├┤┬┴┼", (
+            f"status row left border overwritten: {status_row[:24]!r}")
     finally:
         await app.tui.stop()
 
