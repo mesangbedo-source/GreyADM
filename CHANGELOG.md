@@ -95,13 +95,30 @@ QA acceptance defects (docs/DEFECT-REGISTER.md):
   stable ID are refused (scsi_debug test emulation exempt).
 - Safety: OS-disk/mounted/swap/in-use guards re-verify by capacity and
   mount state before every destructive op.
+- Monitoring: Btrfs device-stats op + TUI entry; MD RAID sync/resilver
+  monitoring (sysfs `sync_action` + `/proc/mdstat` parsing) with a sync
+  column in the partitioner RAID table; `mdadm --replace` TUI flow incl.
+  partition-level member replacement via stable-ID mapping.
+- QA acceptance suite: tuiwright/pexpect acceptance tests, single-disk
+  multi-partition RAID integration test, defect register and acceptance
+  report (docs/DEFECT-REGISTER.md, docs/ACCEPTANCE-REPORT-2026-12-23.md).
 
 ### Changed
 
 - Software module: dpkg-query fallback parsing (no shell, control chars
   via argv).
 - Storage Performance module: menu-first UI so it opens instantly.
-- Probes: disk/zoned records carry udev by-id links.
+- Probes: disk/zoned records carry udev by-id links; RAID probe passes
+  real `mdadm --detail --export` keys through verbatim, array state
+  derived from mdstat (`degraded` on `(F)` members).
+- `mdadm_replace` follows correct mdadm 4.4 semantics (fail → remove →
+  add composition) with a bounded retry on transient EBUSY at the remove
+  step; rejects old == new; warns about non-redundancy before confirm.
+- Safety guard: tightly-scoped exemption allowing same-disk partition
+  member replacement for mdadm replace only (`member_sibling`); OS-disk,
+  mounted and swap protection unchanged.
+- TUI: operation results display helper stdout; op warnings are shown
+  before the confirmation prompt.
 
 ## [0.4.3] - 2026-12-20
 
