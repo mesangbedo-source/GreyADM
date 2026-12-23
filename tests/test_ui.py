@@ -80,7 +80,7 @@ class RunOperationOutputTest(unittest.TestCase):
         with mock.patch.object(base, "prepare_local",
                                lambda o, a: {"ok": True, "prepared": prepared}), \
                 mock.patch.object(base, "run_helper",
-                                  lambda argv, stdin=None: helper_result), \
+                                  lambda argv, stdin=None, timeout=120: helper_result), \
                 mock.patch.object(base, "message_box", fake_message_box), \
                 mock.patch.object(base, "confirm", fake_confirm):
             return base.run_operation(None, Ctx(), op, {}, True)

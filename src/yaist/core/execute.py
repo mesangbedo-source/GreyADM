@@ -23,7 +23,8 @@ def helper_available() -> bool:
     return os.path.exists(HELPER) or os.path.exists(INSTALLED_HELPER)
 
 
-def run_helper(args: list[str], stdin: str | None = None, sudo: bool = True) -> dict:
+def run_helper(args: list[str], stdin: str | None = None, sudo: bool = True,
+               timeout: int = 120) -> dict:
     helper = HELPER if os.path.exists(HELPER) else INSTALLED_HELPER
     if os.geteuid() == 0:
         argv = [PY, helper] + args
@@ -32,7 +33,7 @@ def run_helper(args: list[str], stdin: str | None = None, sudo: bool = True) -> 
     else:
         return {"ok": False, "error": "privileged operation requires root"}
     try:
-        p = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=120)
+        p = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "helper timed out"}
     out = p.stdout.strip()

@@ -229,8 +229,9 @@ class CodecAndRepoBranchTests(unittest.TestCase):
         self.assertIn("ffmpeg-free", pkgs)
         # Debian-only packages must not leak into the Fedora set
         self.assertNotIn("libavcodec-extra", pkgs)
-        self.assertNotIn("ubuntu-restricted-extras", codec_packages("ubuntu"))
-        self.assertNotIn("ubuntu-restricted-extras", codec_packages("fedora"))
+        self.assertNotIn("ubuntu-restricted-extras", pkgs)
+        # the Ubuntu branch keeps its extras package
+        self.assertIn("ubuntu-restricted-extras", codec_packages("ubuntu"))
 
     def test_repo_list_matches_backend(self):
         import glob

@@ -1,5 +1,5 @@
-"""Software management module: APT package browser, installs, removals,
-holds, repository management, and Flatpak."""
+"""Software management module: package browser (APT/dpkg or rpm/dnf),
+installs, removals, holds, repository management, and Flatpak."""
 from __future__ import annotations
 
 import json
@@ -37,6 +37,28 @@ def _pkg_backend() -> str:
     if have("rpm"):
         return "rpm"
     return "none"
+
+
+# apt op -> dnf op routing for rpm hosts (F45-D02 follow-up): every apt
+# operation the module offers has a dnf equivalent, selected by backend.
+_OP_ROUTE = {
+    "apt_install": "dnf_install",
+    "apt_remove": "dnf_remove",
+    "apt_purge": "dnf_purge",
+    "apt_hold": "dnf_hold",
+    "apt_unhold": "dnf_unhold",
+    "apt_update": "dnf_makecache",
+    "apt_upgrade": "dnf_upgrade",
+    "apt_clean": "dnf_clean",
+    "apt_autoremove": "dnf_autoremove",
+}
+
+
+def _op_for(apt_op: str) -> str:
+    """The op to run for an apt operation on this host's backend."""
+    if _pkg_backend() == "rpm":
+        return _OP_ROUTE.get(apt_op, apt_op)
+    return apt_op
 
 
 def _section(pkg) -> str:
@@ -176,9 +198,17 @@ def _pkg_detail(ctx: ModuleContext, name: str) -> None:
 
 
 def _repo_list(ctx: ModuleContext) -> list[dict]:
-    """List APT sources from sources.list.d and sources.list."""
+    """List repository definitions: APT sources (apt hosts) or DNF .repo
+    files (rpm hosts, /etc/yum.repos.d)."""
     import os
     repos = []
+    if _pkg_backend() == "rpm":
+        d = "/etc/yum.repos.d"
+        if os.path.isdir(d):
+            for f in sorted(os.listdir(d)):
+                if f.endswith(".repo"):
+                    repos.append({"name": f, "path": os.path.join(d, f)})
+        return repos
     for d in ("/etc/apt/sources.list.d",):
         if not os.path.isdir(d):
             continue
@@ -218,30 +248,43 @@ def chunk_packages(names: list[str], size: int = PROFILE_CHUNK) -> list[list[str
 
 
 def codec_packages(distro_id: str, id_like: str = "") -> list[str]:
-    """Codec package set; Mint/Ubuntu and Debian differ (portability)."""
+    """Codec package set; Mint/Ubuntu, Debian and Fedora differ (portability)."""
     base = ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good",
             "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly",
             "ffmpeg", "libavcodec-extra"]
     did = f"{distro_id} {id_like}".lower()
     if "mint" in did or "ubuntu" in did:
         return ["ubuntu-restricted-extras"] + base
+    if "fedora" in did or "rhel" in did:
+        # Fedora ships the free variants only; encumbered codecs (ffmpeg,
+        # ugly plugins) live in RPM Fusion, which is not enabled by default.
+        return ["gstreamer1-plugins-base", "gstreamer1-plugins-good",
+                "gstreamer1-plugins-bad-free", "gstreamer1-plugins-ugly-free",
+                "ffmpeg-free"]
     return base
 
 
 def _profile_flow(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
-    items = [("Export profile", "apt-mark showmanual -> file"),
-             ("Import & reinstall (OK)", "approved apt_install chunks"),
+    rpm = _pkg_backend() == "rpm"
+    # apt-mark showmanual <-> dnf repoquery --userinstalled (same shape:
+    # one user-installed package name per line).
+    export_argv = (["dnf", "repoquery", "--userinstalled", "-q", "--qf", "%{name}\n"]
+                   if rpm else ["apt-mark", "showmanual"])
+    export_tool = "dnf repoquery --userinstalled" if rpm else "apt-mark showmanual"
+    install_op = _op_for("apt_install")
+    items = [("Export profile", f"{export_tool} -> file"),
+             ("Import & reinstall (OK)", f"approved {install_op} chunks"),
              ("Import & reinstall (AI OK)", "iterative AI execution"),
              ("Back", "")]
     idx = menu(ctx.stdscr, "Package profile", items, colors_ok)
     if idx in (-1, 3):
         return
     if idx == 0:
-        rc, out, err = run(["apt-mark", "showmanual"])
+        rc, out, err = run(export_argv, timeout=120 if rpm else 20)
         if rc != 0:
             message_box(ctx.stdscr, "Export profile",
-                        [f"apt-mark failed: {err or out}"], colors_ok)
+                        [f"{export_tool} failed: {err or out}"], colors_ok)
             return
         names = [n for n in out.split() if n]
         from yaist.modules.base import host_label
@@ -280,15 +323,15 @@ def _profile_flow(ctx: ModuleContext) -> None:
                                f"Install chunk {i + 1}/{len(chunks)} "
                                f"({len(chunk)} packages)?", colors_ok):
                     break
-                run_operation(ctx.stdscr, ctx, "apt_install",
+                run_operation(ctx.stdscr, ctx, install_op,
                               {"packages": ",".join(chunk)}, colors_ok)
         else:
             from yaist.core import ai
             context = "\n".join(names[:500])
             ai.run_ai_ok(ctx.stdscr, ctx,
-                         "Reinstall the packages listed in this profile via "
-                         "apt_install operations (chunk <= 100 packages).",
-                         lambda: context, ["apt_install"],
+                         f"Reinstall the packages listed in this profile via "
+                         f"{install_op} operations (chunk <= 100 packages).",
+                         lambda: context, [install_op],
                          target_label=host_label())
 
 
@@ -302,28 +345,37 @@ def _codecs(ctx: ModuleContext) -> None:
         elif ln.startswith("ID_LIKE="):
             id_like = ln.split("=", 1)[1].strip('"')
     pkgs = codec_packages(distro_id, id_like)
-    message_box(ctx.stdscr, "Multimedia codecs",
-                [f"distribution: {distro_id or '?' } (like: {id_like or '-'})",
-                 "proposed packages:", ", ".join(pkgs),
-                 "", "Installation happens on the local YaiST host via "
-                 "the approved ops backend."], colors_ok)
+    lines = [f"distribution: {distro_id or '?' } (like: {id_like or '-'})",
+             "proposed packages:", ", ".join(pkgs)]
+    did = f"{distro_id} {id_like}".lower()
+    if "fedora" in did or "rhel" in did:
+        lines += ["", "note: Fedora ships the free codec variants only;",
+                  "encumbered codecs (ffmpeg, ugly plugins) require RPM Fusion."]
+    lines += ["", "Installation happens on the local YaiST host via "
+              "the approved ops backend."]
+    message_box(ctx.stdscr, "Multimedia codecs", lines, colors_ok)
     if confirm(ctx.stdscr, "Install codec packages now?", colors_ok):
-        run_operation(ctx.stdscr, ctx, "apt_install",
+        run_operation(ctx.stdscr, ctx, _op_for("apt_install"),
                       {"packages": ",".join(pkgs)}, colors_ok)
 
 
 def run_software(ctx: ModuleContext) -> None:
     import curses
     colors_ok = ctx._colors
+    rpm = _pkg_backend() == "rpm"
     while True:
         items = [("Installed packages", "Browse installed software"),
                  ("Available packages", "Browse available packages"),
                  ("Package search", "Search by name/description"),
                  ("Package holds", "Show/set package holds"),
-                 ("Repositories", "Manage APT sources"),
-                 ("Update package lists", "apt-get update"),
-                 ("Upgrade packages", "apt-get upgrade"),
-                 ("Clean cache", "apt-get clean/autoclean"),
+                 ("Repositories", "Manage DNF repositories" if rpm
+                  else "Manage APT sources"),
+                 ("Update package lists", "dnf makecache" if rpm
+                  else "apt-get update"),
+                 ("Upgrade packages", "dnf upgrade" if rpm
+                  else "apt-get upgrade"),
+                 ("Clean cache", "dnf clean" if rpm
+                  else "apt-get clean/autoclean"),
                  ("Flatpak", "Flatpak application management"),
                  ("Package profile", "Export/import user-installed list"),
                  ("Multimedia codecs", "Install codec packages (approved)"),
@@ -347,33 +399,31 @@ def run_software(ctx: ModuleContext) -> None:
                               [(r[0], r[1]) for r in rows], colors_ok)
             if sel >= 0:
                 _pkg_detail(ctx, rows[sel][0])
-                if _pkg_backend() != "apt":
-                    # The ops backend implements package actions for APT
-                    # only; do not offer actions that cannot run here.
-                    message_box(ctx.stdscr, "Action",
-                                ["package actions (remove/purge/hold/unhold)",
-                                 "are implemented for APT hosts only;",
-                                 "this host uses the rpm backend."],
-                                colors_ok)
-                    continue
                 action = menu(ctx.stdscr, "Action",
                               [("Remove", ""), ("Purge", "irreversible"), ("Hold", ""),
                                ("Unhold", ""), ("Back", "")], colors_ok)
                 if action == 0:
-                    run_operation(ctx.stdscr, ctx, "apt_remove",
+                    run_operation(ctx.stdscr, ctx, _op_for("apt_remove"),
                                   {"packages": [rows[sel][0]]}, colors_ok)
                 elif action == 1:
-                    run_operation(ctx.stdscr, ctx, "apt_purge",
+                    run_operation(ctx.stdscr, ctx, _op_for("apt_purge"),
                                   {"packages": [rows[sel][0]]}, colors_ok)
                 elif action == 2:
-                    run_operation(ctx.stdscr, ctx, "apt_hold",
+                    run_operation(ctx.stdscr, ctx, _op_for("apt_hold"),
                                   {"packages": [rows[sel][0]]}, colors_ok)
                 elif action == 3:
-                    run_operation(ctx.stdscr, ctx, "apt_unhold",
+                    run_operation(ctx.stdscr, ctx, _op_for("apt_unhold"),
                                   {"packages": [rows[sel][0]]}, colors_ok)
         elif idx == 3:
-            rc, out, err = run(["apt-mark", "showholds"])
-            message_box(ctx.stdscr, "Package holds", out.splitlines() or [err], colors_ok)
+            if rpm:
+                rc, out, err = run(["dnf", "versionlock", "list"], timeout=60)
+                # dnf prints nothing when there are no locks; say so
+                # explicitly instead of an empty box.
+                lines = out.splitlines() or ["no version locks (holds) defined"]
+            else:
+                rc, out, err = run(["apt-mark", "showholds"])
+                lines = out.splitlines() or [err]
+            message_box(ctx.stdscr, "Package holds", lines, colors_ok)
         elif idx == 4:
             repos = _repo_list(ctx)
             items = [(r["name"], r["path"]) for r in repos] + [("Back", "")]
@@ -382,13 +432,13 @@ def run_software(ctx: ModuleContext) -> None:
                 rc, out, err = run(["cat", repos[sel]["path"]])
                 message_box(ctx.stdscr, repos[sel]["name"], out.splitlines() or [err], colors_ok)
         elif idx == 5:
-            run_operation(ctx.stdscr, ctx, "apt_update", {}, colors_ok)
+            run_operation(ctx.stdscr, ctx, _op_for("apt_update"), {}, colors_ok)
         elif idx == 6:
-            run_operation(ctx.stdscr, ctx, "apt_upgrade", {}, colors_ok)
+            run_operation(ctx.stdscr, ctx, _op_for("apt_upgrade"), {}, colors_ok)
         elif idx == 7:
             action = menu(ctx.stdscr, "Cache action", [("clean", ""), ("autoclean", "")], colors_ok)
             if action >= 0:
-                run_operation(ctx.stdscr, ctx, "apt_clean",
+                run_operation(ctx.stdscr, ctx, _op_for("apt_clean"),
                               {"action": ["clean", "autoclean"][action]}, colors_ok)
         elif idx == 8:
             _flatpak_menu(ctx)

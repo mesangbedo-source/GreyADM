@@ -501,6 +501,18 @@ def _filter_rows(rows, query, shown):
                 if any(q in str(c).lower() for c in row)]
 
 
+# Client-side patience for operations whose transactions can legitimately
+# outlast run_helper's 120s default (dnf metadata refresh, download and
+# rpm scriptlets).  The helper runs commands without a timeout; this only
+# extends the client's wait.  Apt/storage ops keep the default.
+OP_TIMEOUT_OVERRIDES = {
+    "dnf_install": 600,
+    "dnf_upgrade": 600,
+    "dnf_remove": 600,
+    "dnf_makecache": 300,
+}
+
+
 # ---------------------------------------------------------------- operation runner
 
 def run_operation(stdscr, ctx: ModuleContext, op: str, args: dict,
@@ -521,7 +533,8 @@ def run_operation(stdscr, ctx: ModuleContext, op: str, args: dict,
     if not _preview_and_confirm(stdscr, prep, colors_ok):
         return False
     # gather secrets if needed (ops that require them ask via text_input before this call)
-    result = run_helper(["--execute"], stdin=payload)
+    result = run_helper(["--execute"], stdin=payload,
+                        timeout=OP_TIMEOUT_OVERRIDES.get(op, 120))
     lines = []
     if result.get("ok"):
         lines.append("OK: operation completed.")

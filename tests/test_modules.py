@@ -326,6 +326,61 @@ class ReadOnlyFunctionTest(unittest.TestCase):
             self.skipTest("no dpkg/rpm package ground truth on host")
         self._check("software", "Installed packages", pkgs[:3])
 
+    def test_software_holds_view_matches_backend(self):
+        """Package holds renders the host's hold mechanism: apt-mark
+        showholds (apt) or dnf versionlock list (rpm).  An empty set
+        must render an explicit notice, not silence."""
+        if shutil.which("apt-mark"):
+            truth = [l.strip() for l in sh("apt-mark showholds").splitlines()
+                     if l.strip()]
+        elif shutil.which("dnf"):
+            truth = [l.strip() for l in sh("dnf versionlock list").splitlines()
+                     if l.strip()]
+        else:
+            self.skipTest("no apt-mark/dnf hold mechanism on host")
+        app = launch("software")
+        try:
+            app.drain(1.6)
+            self.assertTrue(app.choose("Package holds"),
+                            "software: cannot reach 'Package holds'")
+            app.drain(1.5)
+            self.assertTrue(app.alive(), "holds view crashed")
+            text = app.screen()
+            for ln in truth[:3]:
+                self.assertIn(ln, text, f"expected hold {ln!r} on screen")
+            if not truth and shutil.which("dnf"):
+                self.assertIn("no version locks", text)
+        finally:
+            app.close()
+
+    def test_software_repositories_lists_repo_files(self):
+        """Repositories lists the host's repository definition files:
+        /etc/yum.repos.d/*.repo on rpm hosts, apt sources on Debian."""
+        import glob
+        if shutil.which("dpkg-query"):
+            files = [os.path.basename(p) for p in
+                     glob.glob("/etc/apt/sources.list.d/*.list")
+                     + glob.glob("/etc/apt/sources.list.d/*.sources")]
+            if os.path.exists("/etc/apt/sources.list"):
+                files.append("sources.list")
+        else:
+            files = [os.path.basename(p)
+                     for p in glob.glob("/etc/yum.repos.d/*.repo")]
+        if not files:
+            self.skipTest("no repository definition files on host")
+        app = launch("software")
+        try:
+            app.drain(1.6)
+            self.assertTrue(app.choose("Repositories"),
+                            "software: cannot reach 'Repositories'")
+            app.drain(1.5)
+            self.assertTrue(app.alive(), "repositories menu crashed")
+            text = app.screen()
+            for f in files[:3]:
+                self.assertIn(f, text, f"expected repo file {f!r} on screen")
+        finally:
+            app.close()
+
     def test_ai_kernel_discover_kernels_is_readonly(self):
         self._check("ai_kernel", "Discover kernels", ["kernel"], min_lines=3)
 

@@ -175,7 +175,10 @@ def atomic_write(path: str, content: str | bytes, mode: int | None = None,
 
 # --- validation helpers used by helper and modules ---
 
-PACKAGE_RE = re.compile(r"^[a-z0-9][a-z0-9+.:~-]*$")
+# Superset of the Debian lowercase policy: Fedora package names carry
+# uppercase (perl-IO-Socket-SSL) and underscores (kernel_core).  Debian
+# names still match; the extra characters are simply permitted.
+PACKAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+.:~_-]*$")
 UNIT_RE = re.compile(r"^[A-Za-z0-9@:._\\-]+$")
 IFACE_RE = re.compile(r"^[A-Za-z0-9_.:@-]{1,32}$")
 DEVICE_RE = re.compile(r"^(/dev/[A-Za-z0-9_./-]+)$")

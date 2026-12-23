@@ -1,5 +1,5 @@
-"""Software management operations: APT, package holds, repositories, PPA,
-signing keys, local DEB files and Flatpak."""
+"""Software management operations: APT, dnf/rpm, package holds, repositories,
+PPA, signing keys, local package files and Flatpak."""
 from __future__ import annotations
 
 import os
@@ -12,6 +12,7 @@ from yaist.core.util import (
 )
 
 APT_ENV = {"DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C"}
+DNF_ENV = {"LC_ALL": "C"}
 REPO_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 PPA_RE = re.compile(r"^[a-z0-9][a-z0-9+.-]*(?:/[a-z0-9][a-z0-9+.-]*)?$")
 FLATPAK_ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(\.[A-Za-z0-9_.-]+)+$")
@@ -222,6 +223,115 @@ def op_apt_mark_manual(a):
     pkgs = v_package_list(a.get("packages"))
     return Prepared("apt_mark_manual", a, f"Mark packages manual: {', '.join(pkgs)}",
                     [Cmd(["apt-mark", "manual"] + pkgs, env=APT_ENV)])
+
+
+# ---------------------------------------------------------------- dnf/rpm backend
+# Fedora-compatibility ops (F45-D02 follow-up).  Same framing conventions as
+# the apt ops: validated argv lists, no shell, LC_ALL=C for stable output.
+# Concept mapping: install/remove/upgrade/autoremove/clean/makecache are 1:1;
+# apt-mark hold/unhold -> dnf versionlock add/delete; apt-mark manual/auto ->
+# dnf mark user/dependency.
+
+@register("dnf_install")
+def op_dnf_install(a):
+    pkgs = v_package_list(a.get("packages"))
+    args = ["dnf", "install", "-y"]
+    if a.get("allow_downgrade"):
+        args.append("--allow-downgrade")
+    args += pkgs
+    return Prepared("dnf_install", a, f"Install packages: {', '.join(pkgs)}",
+                    [Cmd(args, env=DNF_ENV)],
+                    rollback_hint=f"dnf remove {', '.join(pkgs)}")
+
+
+@register("dnf_remove")
+def op_dnf_remove(a):
+    pkgs = v_package_list(a.get("packages"))
+    return Prepared("dnf_remove", a, f"Remove packages: {', '.join(pkgs)}",
+                    [Cmd(["dnf", "remove", "-y"] + pkgs, env=DNF_ENV)],
+                    rollback_hint=f"dnf install {', '.join(pkgs)}")
+
+
+@register("dnf_purge", irreversible=True)
+def op_dnf_purge(a):
+    pkgs = v_package_list(a.get("packages"))
+    return Prepared(
+        "dnf_purge", a,
+        f"Remove packages and their configuration: {', '.join(pkgs)}",
+        [Cmd(["dnf", "remove", "-y"] + pkgs, env=DNF_ENV)],
+        irreversible=True,
+        rollback_hint="Package configuration is deleted.",
+        warnings=["rpm has no apt-style purge: modified configuration files "
+                  "are kept as .rpmsave by rpm after removal"])
+
+
+@register("dnf_upgrade")
+def op_dnf_upgrade(a):
+    pkgs = a.get("packages")
+    args = ["dnf", "upgrade", "-y"]
+    if pkgs:
+        pkgs = v_package_list(pkgs)
+        args += pkgs
+        desc = f"Upgrade packages: {', '.join(pkgs)}"
+    else:
+        desc = "Upgrade all installed packages"
+    # apt's --with-new-pkgs has no dnf counterpart: dnf upgrade installs
+    # new dependency packages by default.
+    return Prepared("dnf_upgrade", a, desc, [Cmd(args, env=DNF_ENV)])
+
+
+@register("dnf_autoremove")
+def op_dnf_autoremove(a):
+    return Prepared("dnf_autoremove", a,
+                    "Remove automatically installed unused packages",
+                    [Cmd(["dnf", "autoremove", "-y"], env=DNF_ENV)])
+
+
+@register("dnf_clean")
+def op_dnf_clean(a):
+    action = v_choice(v_opt(a, "action", "clean"), ("clean", "autoclean"),
+                      "cache action")
+    # apt clean wipes the whole package cache -> dnf clean all; autoclean
+    # is the lighter sweep of cached downloads -> dnf clean packages.
+    cache_types = "all" if action == "clean" else "packages"
+    return Prepared("dnf_clean", a, f"DNF cache {action}",
+                    [Cmd(["dnf", "clean", cache_types], env=DNF_ENV)])
+
+
+@register("dnf_hold")
+def op_dnf_hold(a):
+    pkgs = v_package_list(a.get("packages"))
+    return Prepared("dnf_hold", a, f"Hold packages at current version: {', '.join(pkgs)}",
+                    [Cmd(["dnf", "versionlock", "add"] + pkgs, env=DNF_ENV)])
+
+
+@register("dnf_unhold")
+def op_dnf_unhold(a):
+    pkgs = v_package_list(a.get("packages"))
+    return Prepared("dnf_unhold", a, f"Release package holds: {', '.join(pkgs)}",
+                    [Cmd(["dnf", "versionlock", "delete"] + pkgs, env=DNF_ENV)])
+
+
+@register("dnf_makecache")
+def op_dnf_makecache(a):
+    return Prepared("dnf_makecache", a, "Refresh DNF repository metadata",
+                    [Cmd(["dnf", "makecache"], env=DNF_ENV)])
+
+
+@register("dnf_mark_manual")
+def op_dnf_mark_manual(a):
+    pkgs = v_package_list(a.get("packages"))
+    return Prepared("dnf_mark_manual", a,
+                    f"Mark packages user-installed: {', '.join(pkgs)}",
+                    [Cmd(["dnf", "mark", "user"] + pkgs, env=DNF_ENV)])
+
+
+@register("dnf_mark_auto")
+def op_dnf_mark_auto(a):
+    pkgs = v_package_list(a.get("packages"))
+    return Prepared("dnf_mark_auto", a,
+                    f"Mark packages as dependencies: {', '.join(pkgs)}",
+                    [Cmd(["dnf", "mark", "dependency"] + pkgs, env=DNF_ENV)])
 
 
 @register("dpkg_install_local")
