@@ -11,6 +11,8 @@ Contract: collect() -> {
   "arrays": [{"name": "md0", "path": "/dev/md0", "level": ..., "devices": [...],
               "state": ..., "detail": {...}|None,
               "sync": {"action": ..., "percent": float|None}|None}]
+`detail` carries the verbatim `mdadm --detail --export` key=value pairs
+(real MD_* keys; None when mdadm is unavailable or the call fails).
 }
 `sync` is None when the array is idle; `action` is the sysfs sync_action
 value ("recover", "reshape", "check", "resize") or the /proc/mdstat
@@ -108,12 +110,11 @@ def collect() -> dict:
         for a in arrays:
             ok, out, err = run(["mdadm", "--detail", a["path"], "--export"])
             if ok:
-                fields = dict(
+                # Pass the real mdadm --export key=value pairs through
+                # verbatim (MD_LEVEL, MD_UUID, MD_DEVICES, ...).  QA-D6:
+                # the old code read invented keys (Raid_Disks/State/UUID)
+                # that mdadm 4.4 never emits, so detail was always empty.
+                a["detail"] = dict(
                     l.split("=", 1) for l in out.splitlines() if "=" in l
                 )
-                a["detail"] = {
-                    "raid_disks": fields.get("Raid_Disks") or fields.get("raid_disks"),
-                    "state": fields.get("State") or fields.get("activity_state"),
-                    "uuid": fields.get("UUID") or fields.get("uuid"),
-                }
     return {"available": True, "arrays": arrays}

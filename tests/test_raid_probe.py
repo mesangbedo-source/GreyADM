@@ -112,5 +112,49 @@ class SyncStateTests(unittest.TestCase):
                          {"action": "check", "percent": 1.0})
 
 
+class ExportDetailTests(unittest.TestCase):
+    """QA-D6: detail must carry the REAL mdadm --export key=value pairs
+    (MD_LEVEL, MD_UUID, MD_DEVICES, ...), never invented keys."""
+
+    EXPORT_SAMPLE = ("MD_LEVEL=raid1\n"
+                     "MD_UUID=abc-123-def\n"
+                     "MD_DEVICES=/dev/sda1 /dev/sdb1\n"
+                     "MD_METADATA=1.2\n")
+
+    def _collect_with(self, mdstat: str, export_ok: bool, export_text: str):
+        def fake_open(path, *a, **k):
+            if path == "/proc/mdstat":
+                return io.StringIO(mdstat)
+            raise OSError(path)  # sysfs unreadable -> mdstat-only sync
+
+        with mock.patch("builtins.open", fake_open), \
+                mock.patch.object(raid, "have", lambda b: b == "mdadm"), \
+                mock.patch.object(raid, "run",
+                                  lambda argv: (export_ok, export_text, "")):
+            return raid.collect()
+
+    def test_detail_passthrough_real_keys(self):
+        p = self._collect_with(MDSTAT_SAMPLE, True, self.EXPORT_SAMPLE)
+        det = p["arrays"][0]["detail"]
+        self.assertEqual(det["MD_LEVEL"], "raid1")
+        self.assertEqual(det["MD_UUID"], "abc-123-def")
+        self.assertEqual(det["MD_DEVICES"], "/dev/sda1 /dev/sdb1")
+        # mdadm --export emits no state key; detail must not invent one
+        self.assertNotIn("state", det)
+        self.assertNotIn("raid_disks", det)
+
+    def test_detail_none_when_mdadm_unavailable_or_failing(self):
+        p = self._collect_with(MDSTAT_SAMPLE, False, "")
+        self.assertIsNone(p["arrays"][0]["detail"])
+        self.assertIsNone(p["arrays"][1]["detail"])
+
+    def test_sync_still_computed_with_detail(self):
+        p = self._collect_with(MDSTAT_SAMPLE, True, self.EXPORT_SAMPLE)
+        # md1 carries the "check = 10.5%" progress line of MDSTAT_SAMPLE
+        self.assertEqual(p["arrays"][1]["sync"],
+                         {"action": "check", "percent": 10.5})
+        self.assertIsNone(p["arrays"][0]["sync"])
+
+
 if __name__ == "__main__":
     unittest.main()

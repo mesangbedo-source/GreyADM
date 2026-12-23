@@ -62,7 +62,7 @@
 | `mdadm_add` | device, member | Add member | reversible |
 | `mdadm_fail` | device, member | Mark member failed | reversible |
 | `mdadm_remove` | device, member | Remove member | reversible |
-| `mdadm_replace` | device, old, new | Replace member | reversible |
+| `mdadm_replace` | device, old, new | Replace member (fail → remove → add; `old` must be ACTIVE) | reversible |
 | `mdadm_grow` | device, raid_devices, devices? | Grow array | reversible |
 | `mdadm_zero_superblock` | device | Erase superblock | **irreversible** |
 

@@ -495,8 +495,8 @@ def _raid_actions(stdscr, ctx: ModuleContext) -> None:
             dev = text_input(stdscr, "Array device:", True, "/dev/md0")
             if not dev:
                 continue
-            old = text_input(stdscr, "Member to replace (kernel name or stable ID):",
-                             True)
+            old = text_input(stdscr, "ACTIVE member to replace (kernel name "
+                                     "or stable ID):", True)
             if not old:
                 continue
             old_ref = _stable_ref(ctx, old)
@@ -505,7 +505,25 @@ def _raid_actions(stdscr, ctx: ModuleContext) -> None:
                             [f"{old!r} has no stable disk ID — the hard "
                              f"rule refuses kernel-letter RAID members."], True)
                 continue
-            new_ref = _select_disk(ctx)
+            # New member: whole disk from the picker, or any device with a
+            # stable ID (partition-level — single-disk multi-partition RAID
+            # members ARE partitions).
+            src = menu(stdscr, "New member",
+                       [("Pick disk from list", ""),
+                        ("Enter device (disk or partition)", "")], True)
+            new_ref = None
+            if src == 0:
+                new_ref = _select_disk(ctx)
+            elif src == 1:
+                val = text_input(stdscr, "New member (kernel name or stable ID):",
+                                 True)
+                if val:
+                    new_ref = _stable_ref(ctx, val)
+                    if not new_ref:
+                        message_box(stdscr, "Operation refused",
+                                    [f"{val!r} has no stable disk ID — the "
+                                     f"hard rule refuses kernel-letter RAID "
+                                     f"members."], True)
             if new_ref:
                 run_operation(stdscr, ctx, "mdadm_replace",
                               {"device": dev, "old": old_ref, "new": new_ref},

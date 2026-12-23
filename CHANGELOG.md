@@ -17,13 +17,49 @@ All notable changes to this project will be documented in this file.
   pattern); OPERATIONS.md Btrfs table refreshed (was missing mkfs,
   restore, device replace, subvolume list).
 
+### Fixed
+
+QA acceptance defects (docs/DEFECT-REGISTER.md):
+
+- QA-D7 (HIGH): `mdadm_replace` built an argv that cannot work on
+  mdadm 4.4 (`--replace` marks existing members; `--with` needs a
+  pre-added spare; failed members cannot be marked, and mdadm marks
+  the old device before failing). The op now composes the canonical
+  fail → remove → add flow (natively verified by QA), rejects
+  old == new, guards the new device with `assert_destructive_safe`,
+  and carries a warning + rollback hint. The partitioner flow notes
+  the ACTIVE-member precondition.
+- QA-D1 (MEDIUM): `run_operation` (modules/base.py) dropped the
+  helper's captured stdout, so read-only ops with data output (e.g.
+  `btrfs_device_stats`) showed nothing. Result boxes now include the
+  op's stdout under a separator line.
+- QA-D2 (MEDIUM): partitioner "Replace member" could only pick whole
+  disks for the new member; it now also accepts any device with a
+  stable ID via the `_stable_ref` mapping — partition-level members
+  (single-disk multi-partition RAID) are selectable.
+- QA-D4 (LOW): `_preview_and_confirm` built preview/warning lines it
+  never displayed; warnings are now shown in a message box before
+  confirmation (dead code removed).
+- QA-D6 (LOW): raid probe `detail` read mdadm --export keys that
+  mdadm 4.4 never emits (`Raid_Disks`/`State`/`UUID`), so detail was
+  always empty and `yaist report` rendered `state=?`. The probe now
+  passes the real `mdadm --detail --export` key=value pairs through
+  verbatim, and the renderer derives state from mdstat (`degraded`
+  when a member is marked failed).
+
 ### Tests
 
 - `tests/test_raid_probe.py`: /proc/mdstat parsing + sync-state merge
-  (modern and legacy progress formats, sysfs degradation).
+  (modern and legacy progress formats, sysfs degradation); export
+  detail passthrough with real MD_* keys (QA-D6).
 - `tests/test_btrfs_ops.py`: `btrfs_device_stats` argv/read-only flag.
-- `tests/test_partitioner_ops.py`: `mdadm_replace` argv + hard-rule
-  kernel-letter rejection.
+- `tests/test_partitioner_ops.py`: `mdadm_replace` corrected
+  fail → remove → add argv + warning/rollback + old==new rejection
+  (QA-D7) + hard-rule kernel-letter rejection.
+- `tests/test_ui.py`: `run_operation` surfaces helper stdout
+  (QA-D1) and shows warnings before confirming (QA-D4).
+- `tests/test_probes.py`: report renders real RAID state
+  (`state=active`/`state=degraded`, never `state=?`) (QA-D6).
 
 ## [0.4.4] - 2026-12-23
 

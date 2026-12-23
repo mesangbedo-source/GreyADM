@@ -72,9 +72,12 @@ def render(snap: dict) -> str:
         for a in r["arrays"]:
             devs = ", ".join(x["device"] + ("(F)" if x.get("failed") else "")
                              for x in a["devices"]) or "-"
-            det = a.get("detail") or {}
+            # mdadm --export has no state key (QA-D6); the real state comes
+            # from mdstat: (F) member markers mean a degraded array.
+            failed = any(x.get("failed") for x in a.get("devices", []))
+            state = "degraded" if failed else (a.get("status") or "?")
             out.append(f"  {a['path']:<10} {a.get('status', '?'):<8} "
-                       f"level={a.get('level') or '?'}  state={det.get('state', '?')}  devices: {devs}")
+                       f"level={a.get('level') or '?'}  state={state}  devices: {devs}")
     elif r.get("available"):
         out.append("  (no arrays in /proc/mdstat)")
     else:

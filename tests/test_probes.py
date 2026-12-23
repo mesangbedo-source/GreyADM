@@ -54,5 +54,29 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(len(snap["probes"]), len(PROBES))
 
 
+class RenderRaidStateTests(unittest.TestCase):
+    """QA-D6: the report must not render state=? — mdadm --export has no
+    state key; state derives from mdstat status and (F) member markers."""
+
+    @staticmethod
+    def _snap(devices):
+        return {"collected_at": "test", "probes": {"raid": {
+            "available": True,
+            "arrays": [{"name": "md0", "path": "/dev/md0", "status": "active",
+                        "level": "raid1", "devices": devices,
+                        "detail": {"MD_LEVEL": "raid1"}}]}}}
+
+    def test_clean_array_state_from_mdstat(self):
+        text = render(self._snap([{"device": "sda1", "failed": False},
+                                  {"device": "sdb1", "failed": False}]))
+        self.assertIn("state=active", text)
+        self.assertNotIn("state=?", text)
+
+    def test_failed_member_renders_degraded(self):
+        text = render(self._snap([{"device": "sda1", "failed": False},
+                                  {"device": "sdb1", "failed": True}]))
+        self.assertIn("state=degraded", text)
+
+
 if __name__ == "__main__":
     unittest.main()

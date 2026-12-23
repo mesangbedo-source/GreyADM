@@ -175,12 +175,27 @@ class MdOpTests(unittest.TestCase):
         self.assertEqual(_argv(p), ["mdadm", "--stop", "/dev/md0"])
 
     def test_mdadm_replace(self):
+        # QA-D7: mdadm 4.4 --replace marks EXISTING members and --with needs
+        # a pre-added spare; a failed member cannot be marked.  The canonical
+        # (natively verified by QA) flow is fail -> remove -> add.
         p = _prep("mdadm_replace", {"device": "/dev/md0",
                                     "old": "/dev/disk/by-id/ata-YAISTEST1-part1",
                                     "new": "/dev/disk/by-id/ata-YAISTEST2"})
-        self.assertEqual(_argv(p), ["mdadm", "/dev/md0", "--replace",
-                                    "/dev/disk/by-id/ata-YAISTEST1-part1",
-                                    "/dev/disk/by-id/ata-YAISTEST2"])
+        self.assertEqual([list(c.argv) for c in p.actions],
+                         [["mdadm", "--fail", "/dev/md0",
+                           "/dev/disk/by-id/ata-YAISTEST1-part1"],
+                          ["mdadm", "--remove", "/dev/md0",
+                           "/dev/disk/by-id/ata-YAISTEST1-part1"],
+                          ["mdadm", "--add", "/dev/md0",
+                           "/dev/disk/by-id/ata-YAISTEST2"]])
+        self.assertTrue(p.warnings, "member removal must warn (non-redundant)")
+        self.assertIn("--add", p.rollback_hint)
+
+    def test_mdadm_replace_same_device_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("mdadm_replace", {"device": "/dev/md0",
+                                    "old": "/dev/disk/by-id/ata-YAISTEST2",
+                                    "new": "/dev/disk/by-id/ata-YAISTEST2"})
 
     def test_mdadm_replace_kernel_letter_rejected(self):
         # Hard rule: old/new members must be stable IDs, never kernel letters.

@@ -654,11 +654,35 @@ def op_mdadm_remove(a):
 
 @register("mdadm_replace")
 def op_mdadm_replace(a):
+    """Replace a member of an MD array: fail -> remove -> add.
+
+    mdadm 4.4 `--replace` semantics do not fit a generic swap: it marks
+    EXISTING members for replacement, the `--with` device must already be
+    a spare in the array, and a FAILED member is "not active" so it cannot
+    be marked — and mdadm marks the old device before it fails on an
+    unusable replacement, leaving an indeterminate state (transient EBUSY
+    on a subsequent remove).  The canonical, natively verified flow is
+    fail -> remove -> add: the old member leaves the array, the new
+    device is added and rebuilds as a promoted spare.  PRECONDITION:
+    `old` must be an ACTIVE member — `--fail` refuses an already-failed
+    device; for that case use mdadm_remove + mdadm_add."""
     dev = v_diskid(v_req(a, "device"))
     old = v_diskid(v_req(a, "old"))
     new = v_diskid(v_req(a, "new"))
-    return Prepared("mdadm_replace", a, f"Replace {old} with {new} in {dev}",
-                    [Cmd(["mdadm", dev, "--replace", old, new])])
+    if old == new:
+        raise ValidationError("old and new device must differ")
+    storage_safety.assert_destructive_safe(new, "mdadm replace")
+    return Prepared("mdadm_replace", a,
+                    f"Replace member {old} of {dev} with {new} "
+                    f"(fail -> remove -> add, rebuilds)",
+                    [Cmd(["mdadm", "--fail", dev, old]),
+                     Cmd(["mdadm", "--remove", dev, old]),
+                     Cmd(["mdadm", "--add", dev, new])],
+                    warnings=["Removes a member from the array; on "
+                              "non-redundant levels (linear, raid0) that "
+                              "destroys the array."],
+                    rollback_hint=f"mdadm --add {dev} {old} re-adds the old "
+                              f"member (it rebuilds from the array).")
 
 
 @register("mdadm_grow")

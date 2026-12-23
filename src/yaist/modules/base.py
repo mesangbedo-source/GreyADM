@@ -528,6 +528,12 @@ def run_operation(stdscr, ctx: ModuleContext, op: str, args: dict,
         for r in result.get("results", []):
             if r.get("verify"):
                 lines.append(f"verify: {r['verify']}")
+            # read-only ops carry their data back via stdout (helper.py);
+            # surface it or the op's whole purpose is invisible (QA-D1)
+            out = (r.get("stdout") or "").rstrip()
+            if out:
+                lines.append(f"--- {r.get('op', 'output')} output " + "-" * 12)
+                lines.extend(out.splitlines())
     else:
         lines.append(f"ERROR: {result.get('error') or result.get('aborted') or 'failed'}")
         for r in result.get("results", []):
@@ -539,13 +545,13 @@ def run_operation(stdscr, ctx: ModuleContext, op: str, args: dict,
 
 
 def _preview_and_confirm(stdscr, prep: dict, colors_ok: bool) -> bool:
-    import curses
-    lines = [prep["preview"]]
-    for w in prep.get("warnings", []):
-        lines.append(f"WARNING: {w}")
-    if not confirm(stdscr, "Execute this operation? " + prep["description"], colors_ok):
-        return False
-    return True
+    # Warnings are shown before confirming (QA-D4: the old preview/warning
+    # lines were built but never displayed; the preview itself is already
+    # shown verbatim by _double_confirm for irreversible ops).
+    for w in prep.get("warnings") or []:
+        message_box(stdscr, "Warning", [f"WARNING: {w}"], colors_ok)
+    return confirm(stdscr, "Execute this operation? " + prep["description"],
+                   colors_ok)
 
 
 def _double_confirm(stdscr, prep: dict, colors_ok: bool) -> bool:

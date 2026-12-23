@@ -58,5 +58,73 @@ class PaneLayoutTest(unittest.TestCase):
         self.assertGreaterEqual(bh, 4)
 
 
+class RunOperationOutputTest(unittest.TestCase):
+    """QA-D1/QA-D4: run_operation must surface helper stdout in the result
+    box (read-only ops carry their data there) and show op warnings before
+    confirming."""
+
+    def _run(self, op, prepared, helper_result, events):
+        from unittest import mock
+
+        class Ctx:
+            def invalidate(self):
+                events.append("invalidate")
+
+        def fake_message_box(scr, title, lines, colors_ok=True):
+            events.append(("box", title, list(lines)))
+
+        def fake_confirm(scr, question, colors_ok=True):
+            events.append(("confirm", question))
+            return True
+
+        with mock.patch.object(base, "prepare_local",
+                               lambda o, a: {"ok": True, "prepared": prepared}), \
+                mock.patch.object(base, "run_helper",
+                                  lambda argv, stdin=None: helper_result), \
+                mock.patch.object(base, "message_box", fake_message_box), \
+                mock.patch.object(base, "confirm", fake_confirm):
+            return base.run_operation(None, Ctx(), op, {}, True)
+
+    def test_stdout_shown_in_result_box(self):
+        events = []
+        ok = self._run(
+            "btrfs_device_stats",
+            {"preview": "p", "description": "d", "irreversible": False,
+             "warnings": []},
+            {"ok": True, "results": [
+                {"op": "btrfs_device_stats", "ok": True, "error": "",
+                 "verify": "",
+                 "stdout": "[/dev/vda2].write_io_errs 0\n"
+                           "[/dev/vda2].read_io_errs 0"}]},
+            events)
+        self.assertTrue(ok)
+        box = next(e for e in events
+                   if isinstance(e, tuple) and e[0] == "box")
+        title, lines = box[1], box[2]
+        self.assertEqual(title, "btrfs_device_stats result")
+        self.assertIn("OK: operation completed.", lines)
+        self.assertTrue(any("write_io_errs" in l for l in lines),
+                        "helper stdout must reach the result box (QA-D1)")
+        self.assertTrue(any("read_io_errs" in l for l in lines))
+
+    def test_warnings_shown_before_confirm(self):
+        events = []
+        self._run(
+            "mdadm_replace",
+            {"preview": "p", "description": "Replace member",
+             "irreversible": False,
+             "warnings": ["Removes a member from the array"]},
+            {"ok": True, "results": [
+                {"op": "mdadm_replace", "ok": True, "error": "",
+                 "verify": ""}]},
+            events)
+        warn_at = next(i for i, e in enumerate(events)
+                       if isinstance(e, tuple) and e[1] == "Warning")
+        conf_at = next(i for i, e in enumerate(events)
+                       if isinstance(e, tuple) and e[0] == "confirm")
+        self.assertLess(warn_at, conf_at,
+                        "warnings must be shown before confirmation (QA-D4)")
+
+
 if __name__ == "__main__":
     unittest.main()
