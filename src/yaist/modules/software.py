@@ -52,6 +52,8 @@ _OP_ROUTE = {
     "apt_upgrade": "dnf_upgrade",
     "apt_clean": "dnf_clean",
     "apt_autoremove": "dnf_autoremove",
+    "apt_proxy_set": "dnf_proxy_set",
+    "apt_proxy_remove": "dnf_proxy_remove",
     "initramfs_update": "initramfs_update_dracut",
 }
 

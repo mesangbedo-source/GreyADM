@@ -380,5 +380,66 @@ class InitramfsDracutTests(unittest.TestCase):
         from yaist.modules import bootloader  # noqa: F401
 
 
+class DnfProxyTests(unittest.TestCase):
+    """dnf_proxy_set/remove are the rpm equivalents of the APT proxy ops
+    (F45-D05): proxy= line in /etc/dnf/dnf.conf; apt ops byte-identical."""
+
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_set_writes_proxy_line(self):
+        p = _prep("dnf_proxy_set", {"url": "http://prox.example:3128"})
+        edit = p.actions[0]
+        self.assertEqual(edit.path, "/etc/dnf/dnf.conf")
+        content = edit.content if isinstance(edit.content, str) \
+            else edit.content.decode()
+        lines = [l for l in content.splitlines() if l.strip().startswith("proxy=")]
+        self.assertEqual(lines, ["proxy=http://prox.example:3128"])
+
+    def test_set_invalid_url_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("dnf_proxy_set", {"url": "http://exa mple:3128"})
+
+    def test_remove_host_adaptive(self):
+        conf = "/etc/dnf/dnf.conf"
+        try:
+            old = open(conf, errors="replace").read()
+        except OSError:
+            old = ""
+        has_proxy = any(l.strip().startswith("proxy=")
+                        and not l.strip().startswith("#")
+                        for l in old.splitlines())
+        if has_proxy:
+            p = _prep("dnf_proxy_remove", {})
+            content = p.actions[0].content
+            content = content if isinstance(content, str) else content.decode()
+            self.assertFalse(any(l.strip().startswith("proxy=")
+                                 for l in content.splitlines()))
+        else:
+            with self.assertRaises(ValidationError):
+                _prep("dnf_proxy_remove", {})
+
+    def test_apt_ops_unchanged(self):
+        p = _prep("apt_proxy_set", {"url": "http://prox.example:3128"})
+        edit = p.actions[0]
+        self.assertEqual(edit.path, "/etc/apt/apt.conf.d/99yaist-proxy")
+        content = edit.content if isinstance(edit.content, str) \
+            else edit.content.decode()
+        self.assertIn('Acquire::http::Proxy "http://prox.example:3128";', content)
+        self.assertIn('Acquire::https::Proxy "http://prox.example:3128";', content)
+
+    def test_route_and_op_for(self):
+        from yaist.modules import software
+        self.assertEqual(software._OP_ROUTE["apt_proxy_set"], "dnf_proxy_set")
+        self.assertEqual(software._OP_ROUTE["apt_proxy_remove"],
+                         "dnf_proxy_remove")
+        with mock.patch.object(software, "_pkg_backend", return_value="rpm"):
+            self.assertEqual(software._op_for("apt_proxy_set"), "dnf_proxy_set")
+        with mock.patch.object(software, "_pkg_backend", return_value="apt"):
+            self.assertEqual(software._op_for("apt_proxy_set"), "apt_proxy_set")
+
+
+
 if __name__ == "__main__":
     unittest.main()

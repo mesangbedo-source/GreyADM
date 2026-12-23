@@ -362,6 +362,48 @@ def op_apt_proxy_remove(a):
     return prep
 
 
+# rpm-host equivalents of the APT proxy ops (F45-D05): dnf reads its proxy
+# from proxy= in /etc/dnf/dnf.conf ([main]); edit that file, never the
+# Debian apt.conf.d path.
+@register("dnf_proxy_set")
+def op_dnf_proxy_set(a):
+    url = v_req(a, "url", 512)
+    if not PROXY_RE.match(url):
+        raise ValidationError(f"invalid proxy URL: {url!r}")
+    path = "/etc/dnf/dnf.conf"
+    old = safe_read(path)
+    lines, found = [], False
+    for line in old.splitlines():
+        if line.strip().startswith("proxy=") and not line.strip().startswith("#"):
+            lines.append(f"proxy={url}")
+            found = True
+            continue
+        lines.append(line)
+    if not found:
+        lines.append(f"proxy={url}")
+    edit = FileEdit(path, "\n".join(lines) + "\n", 0o644,
+                    description="set DNF proxy")
+    return Prepared("dnf_proxy_set", a, "Configure DNF proxy", [edit])
+
+
+@register("dnf_proxy_remove")
+def op_dnf_proxy_remove(a):
+    path = "/etc/dnf/dnf.conf"
+    old = safe_read(path)
+
+    def _is_proxy(ln):
+        s = ln.strip()
+        return s.startswith("proxy=") and not s.startswith("#")
+
+    if not any(_is_proxy(ln) for ln in old.splitlines()):
+        raise ValidationError("DNF proxy config not found")
+    lines = [ln for ln in old.splitlines() if not _is_proxy(ln)]
+    edit = FileEdit(path, "\n".join(lines) + "\n", 0o644,
+                    description="remove DNF proxy")
+    return Prepared("dnf_proxy_remove", a, "Remove DNF proxy configuration",
+                    [edit])
+
+
 WG_LINE_RE = re.compile(r"^(Address|ListenPort|PrivateKey|PublicKey|AllowedIPs|Endpoint|"
                         r"PersistentKeepalive|DNS|MTU|PreUp|PostUp|PreDown|PostDown)\s*=\s*(.+)$")
 
