@@ -4,4 +4,5 @@ __pycache__/
 *.pyc
 build/deb/
 build/rpm/
+build/qa/
 .venv/
