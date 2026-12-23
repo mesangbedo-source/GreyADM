@@ -1,19 +1,17 @@
 # RPM spec for yaist (YaST-style NCurses administration suite).
-# Build (from repo root):
-#   mkdir -p /tmp/stage/yaist-0.4.3
-#   cp -a src /tmp/stage/yaist-0.4.3/ && cp packaging/rpm/yaist.spec /tmp/stage/yaist-0.4.3/
-#   tar czf /tmp/yaist-0.4.3.tar.gz -C /tmp/stage yaist-0.4.3
-#   podman run --rm -v /tmp/yaist-0.4.3.tar.gz:/tmp/st.tar.gz:Z \
-#       registry.fedoraproject.org/fedora:45 bash -c \
-#       "dnf install -y rpm-build tar && rpmbuild -tb /tmp/st.tar.gz --define '_topdir /tmp/rb' && \
-#        cp /tmp/rb/RPMS/noarch/*.rpm /tmp/rb/SRPMS/*.rpm /tmp/"
+# Build: use packaging/build-rpm.sh (repo root) — it stages a clean source
+# tree via `git archive HEAD src/` (tracked files only: no venv,
+# __pycache__, QA artifacts, screenshots, legacy/ or packaged binaries),
+# adds this spec at the tarball top level, and runs rpmbuild -tb inside
+# registry.fedoraproject.org/fedora:45 via rootless podman:
+#   bash packaging/build-rpm.sh 0.4.4        # -> build/rpm/*.rpm
 #
 # License note: the project has no LICENSE file; the SPDX custom reference
 # below is used deliberately (no license is claimed on the project's
 # behalf). Adding a real license is recommended.
 
 Name:           yaist
-Version:        0.4.3
+Version:        0.4.4
 Release:        1%{?dist}
 Summary:        YaiST - Yet another Intelligent Setup Tool
 License:        LicenseRef-Project-License-Undeclared
@@ -62,6 +60,19 @@ DESKTOP
 /usr/share/applications/yaist.desktop
 
 %changelog
+* Wed Dec 23 2026 woxi <woxi@localhost> - 0.4.4-1
+- Version bump 0.4.3 -> 0.4.4: the spec was stale against the established
+  0.4.4 release tree (deb built at d4613e1); this is the first Fedora RPM
+  of the 0.4.4 line.
+- Fedora 45 compatibility work (F45-D01..D10): dnf/rpm backends for the
+  software, timers, services, bootloader and AI dependency/kernel/update
+  flows; Fedora grub path detection and backend-aware initramfs/rollback
+  handling; rpm-host repo GPG inventory; per-tool mkfs flag mapping for
+  vfat/exfat/f2fs; MD-member parent-disk protection scoped to members.
+- Source tarball is now produced with git archive (tracked files only):
+  excludes .venv, __pycache__, QA artifacts, screenshots and the legacy/
+  packaged binaries (deb/rpm/AppImage) the repo carries.
+- Fedora work developed and tested on kernel 7.3.10-300.fc45.x86_64.
 * Sun Dec 20 2026 Pi <pi@localhost> - 0.4.3-1
 - Module-level end-to-end PTY test suite (tui_harness, test_modules).
 - software: read section from pkg.candidate; guard None candidate.
