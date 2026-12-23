@@ -33,6 +33,22 @@ MKFS_BINS = {
     "ntfs": "mkfs.ntfs", "ntfs3": "mkfs.ntfs", "f2fs": "mkfs.f2fs",
     "jfs": "mkfs.jfs", "reiserfs": "mkfs.reiserfs", "exfat": "mkfs.exfat",
 }
+# Label flag per filesystem, verified against the mkfs tooling shipped on
+# Fedora 45 (dosfstools 4.2, exfatprogs 1.4.5, f2fs-tools 1.16, xfsprogs
+# 7.1, btrfs-progs 7.1, e2fsprogs 1.47, ntfs-3g 2026.2, util-linux 2.42)
+# and the Debian 13 baseline (same tool families).  F45-D09: dosfstools
+# labels volumes with -n (there is no -L); f2fs-tools uses lowercase -l;
+# exfatprogs labels with -L.  jfs/reiserfs keep -L (legacy paths, tooling
+# not present on either platform to verify against).
+MKFS_LABEL_FLAGS = {
+    "ext2": "-L", "ext3": "-L", "ext4": "-L",
+    "xfs": "-L", "btrfs": "-L", "jfs": "-L", "reiserfs": "-L",
+    "ntfs": "-L", "ntfs3": "-L",
+    "vfat": "-n", "f2fs": "-l", "exfat": "-L",
+}
+# Tools whose mkfs accepts -I ("ignore safety checks"): dosfstools only.
+# exfatprogs has no such flag (F45-D09).
+MKFS_SAFETY_SKIP_FLAGS = {"vfat"}
 ZFS_PROP_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_.:/-]*$")
 ZFS_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:/@-]*$")
 DEV_OR_ID_RE = re.compile(r"^/dev/[A-Za-z0-9_./:@-]+$")
@@ -247,10 +263,10 @@ def op_mkfs(a):
             argv += ["-F"]
         if fstype in ("xfs", "btrfs") and a.get("force"):
             argv.append("-f")
-        if fstype in ("vfat", "exfat"):
+        if fstype in MKFS_SAFETY_SKIP_FLAGS:
             argv.append("-I")
         if label:
-            argv += ["-L", label]
+            argv += [MKFS_LABEL_FLAGS[fstype], label]
         argv.append(dev)
     return Prepared("mkfs", a, f"Create {fstype} filesystem on {dev}" + (f" label={label}" if label else ""),
                     [Cmd(argv)], irreversible=True,

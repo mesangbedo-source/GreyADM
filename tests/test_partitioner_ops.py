@@ -48,6 +48,63 @@ class MkfsOpTests(unittest.TestCase):
         p = _prep("mkfs", {"device": "/dev/disk/by-id/ata-YAISTEST1-part2", "fstype": "swap"})
         self.assertEqual(_argv(p), ["mkswap", "/dev/disk/by-id/ata-YAISTEST1-part2"])
 
+    def test_swap_label(self):
+        p = _prep("mkfs", {"device": "/dev/disk/by-id/ata-YAISTEST1-part2",
+                           "fstype": "swap", "label": "S1SWAP"})
+        self.assertEqual(_argv(p), ["mkswap", "-L", "S1SWAP",
+                                    "/dev/disk/by-id/ata-YAISTEST1-part2"])
+
+    # --- F45-D09: per-tool flag mapping (verified on Fedora 45 + Debian 13) ---
+
+    def test_vfat_label_uses_dash_n_not_dash_L(self):
+        # dosfstools (4.2 on both platforms) sets the volume name with -n;
+        # -L is an invalid option there.  -I stays (valid dosfstools flag).
+        dev = "/dev/disk/by-id/ata-YAISTEST1-part4"
+        p = _prep("mkfs", {"device": dev, "fstype": "vfat", "label": "S1P4"})
+        self.assertEqual(_argv(p), ["mkfs.vfat", "-I", "-n", "S1P4", dev])
+
+    def test_vfat_without_label_keeps_dash_I(self):
+        dev = "/dev/disk/by-id/ata-YAISTEST1-part4"
+        p = _prep("mkfs", {"device": dev, "fstype": "vfat"})
+        self.assertEqual(_argv(p), ["mkfs.vfat", "-I", dev])
+
+    def test_exfat_never_gets_dash_I(self):
+        # exfatprogs has no -I safety-skip flag; appending it made every
+        # exfat creation fail with a usage error.  Label goes via -L.
+        dev = "/dev/disk/by-id/ata-YAISTEST1-part6"
+        p = _prep("mkfs", {"device": dev, "fstype": "exfat", "label": "S1P6"})
+        self.assertEqual(_argv(p), ["mkfs.exfat", "-L", "S1P6", dev])
+        p = _prep("mkfs", {"device": dev, "fstype": "exfat"})
+        self.assertEqual(_argv(p), ["mkfs.exfat", dev])
+
+    def test_f2fs_label_uses_lowercase_l(self):
+        # f2fs-tools sets the label with -l (lowercase); -L is invalid.
+        dev = "/dev/disk/by-id/ata-YAISTEST1-part3"
+        p = _prep("mkfs", {"device": dev, "fstype": "f2fs", "label": "S1P3"})
+        self.assertEqual(_argv(p), ["mkfs.f2fs", "-l", "S1P3", dev])
+
+    def test_other_fstypes_keep_dash_L_label(self):
+        # Debian-identical: ext*/xfs/btrfs/ntfs/jfs/reiserfs label via -L.
+        for fs in ("ext2", "ext3", "xfs", "btrfs", "ntfs", "ntfs3",
+                   "jfs", "reiserfs"):
+            dev = "/dev/disk/by-id/ata-YAISTEST1-part1"
+            p = _prep("mkfs", {"device": dev, "fstype": fs, "label": "S1P1"})
+            argv = _argv(p)
+            self.assertIn("-L", argv, f"{fs} label flag")
+            self.assertEqual(argv[argv.index("-L") + 1], "S1P1")
+            self.assertEqual(argv[-1], dev)
+
+    def test_no_invalid_flag_combinations(self):
+        # Regression guard: vfat/f2fs must never see -L; exfat never -I.
+        dev = "/dev/disk/by-id/ata-YAISTEST1-part1"
+        for fs in ("vfat", "exfat", "f2fs"):
+            argv = _argv(_prep("mkfs", {"device": dev, "fstype": fs,
+                                        "label": "S1P1"}))
+            if fs in ("vfat", "f2fs"):
+                self.assertNotIn("-L", argv, fs)
+            if fs == "exfat":
+                self.assertNotIn("-I", argv, fs)
+
     def test_os_disk_guarded(self):
         with self.assertRaises(ValidationError):
             _prep("mkfs", {"device": "/dev/vda", "fstype": "ext4"})
