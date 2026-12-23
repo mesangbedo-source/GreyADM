@@ -4,9 +4,10 @@ Workflow: discover kernels -> fetch the latest official release from
 kernel.org (never hardcoded) -> download + verify source -> apply
 user-provided patches (purpose recorded) -> prepare config from the
 running system -> check/install build dependencies -> compile -> build
-Debian kernel packages -> install alongside existing kernels (approved,
-never removing the running kernel, never changing the default GRUB
-entry, never rebooting automatically).
+kernel packages (Debian: bindeb-pkg/.deb; rpm: rpm-pkg/.rpm) -> install
+alongside existing kernels (approved, never removing the running
+kernel, never changing the default GRUB entry, never rebooting
+automatically).
 
 Long build steps suspend the ncurses screen and stream to the terminal;
 all output is logged under the work directory.
@@ -22,6 +23,7 @@ import urllib.request
 from yaist.core import ai
 from yaist.core.util import run
 from yaist.modules import register_module
+from yaist.modules import software as _pkgmod
 from yaist.modules.base import (
     ModuleContext, have, host_label, menu, message_box, run_operation,
     search_menu, text_input,
@@ -33,6 +35,29 @@ BUILDBG = os.path.join(WORKDIR, "build.log")
 RELEASES_URL = "https://www.kernel.org/releases.json"
 BUILD_DEPS = ["build-essential", "flex", "bison", "libssl-dev", "libelf-dev",
               "bc", "kmod", "cpio", "fakeroot", "rsync"]
+# Fedora kernel build deps (rpm-build subsumes build-essential/fakeroot).
+BUILD_DEPS_RPM = ["rpm-build", "flex", "bison", "openssl-devel",
+                  "elfutils-libelf-devel", "bc", "kmod", "cpio", "rsync"]
+
+
+def _backend() -> str:
+    return _pkgmod._pkg_backend()
+
+
+def _build_deps() -> list[str]:
+    return BUILD_DEPS_RPM if _backend() == "rpm" else BUILD_DEPS
+
+
+def _pkg_check_cmd(pkg: str) -> list[str]:
+    return ["rpm", "-q", pkg] if _backend() == "rpm" else ["dpkg", "-s", pkg]
+
+
+def _pkg_target() -> str:
+    return "rpm-pkg" if _backend() == "rpm" else "bindeb-pkg"
+
+
+def _pkg_glob() -> str:
+    return "*.rpm" if _backend() == "rpm" else "*.deb"
 ESSENTIAL_OPTS = ["CONFIG_NVME", "CONFIG_VIRTIO_BLK", "CONFIG_VIRTIO_NET",
                   "CONFIG_BLK_DEV_SD", "CONFIG_SATA_AHCI", "CONFIG_USB_STORAGE",
                   "CONFIG_INTEL_E1000E", "CONFIG_IGB", "CONFIG_R8169",
@@ -83,8 +108,12 @@ def _discover(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
     rc, cur, _ = run(["uname", "-r"])
     rc2, kernels, _ = run(["sh", "-c", "ls /boot/vmlinuz-* 2>/dev/null"])
-    rc3, pkgs, _ = run(["sh", "-c",
-                        "dpkg -l 'linux-image*' 2>/dev/null | grep '^ii' | awk '{print $2, $3}'"])
+    if _backend() == "rpm":
+        rc3, pkgs, _ = run(["sh", "-c",
+                            "rpm -q kernel-core kernel 2>/dev/null"])
+    else:
+        rc3, pkgs, _ = run(["sh", "-c",
+                            "dpkg -l 'linux-image*' 2>/dev/null | grep '^ii' | awk '{print $2, $3}'"])
     message_box(ctx.stdscr, "Kernel discovery",
                 [f"Running kernel: {cur.strip() or '(unknown)'}", "",
                  "/boot images:", (kernels or "(none)").strip(), "",
@@ -209,22 +238,24 @@ def _configure(ctx: ModuleContext) -> None:
 
 def _check_build_deps(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
+    deps = _build_deps()
     missing = []
-    for pkg in BUILD_DEPS:
-        rc, _, _ = run(["dpkg", "-s", pkg])
+    for pkg in deps:
+        rc, _, _ = run(_pkg_check_cmd(pkg))
         if rc != 0:
             missing.append(pkg)
     if not missing:
         message_box(ctx.stdscr, "Build dependencies",
                     ["all build dependencies present"], colors_ok)
         return
+    install_op = _pkgmod._op_for("apt_install")
     lines = [f"missing: {', '.join(missing)}", "",
              "Proposed fix (approved via ops backend):",
-             f"apt_install packages={','.join(missing)}"]
+             f"{install_op} packages={','.join(missing)}"]
     message_box(ctx.stdscr, "Build dependencies", lines, colors_ok)
     from yaist.modules.base import confirm
     if confirm(ctx.stdscr, "Install missing build dependencies now?", colors_ok):
-        run_operation(ctx.stdscr, ctx, "apt_install",
+        run_operation(ctx.stdscr, ctx, install_op,
                       {"packages": ",".join(missing)}, colors_ok)
         ai.audit("kernel-builddeps", f"installed {missing}")
 
@@ -237,7 +268,7 @@ def _build(ctx: ModuleContext) -> None:
         return
     ncpu = os.cpu_count() or 4
     cmd = (f"cd {src} && make -j{ncpu} && make modules && "
-           f"make bindeb-pkg 2>&1 | tee {BUILDBG}")
+           f"make {_pkg_target()} 2>&1 | tee {BUILDBG}")
     if not confirm(ctx.stdscr,
                    f"Compile kernel in {src} (long-running, log: {BUILDBG})?",
                    colors_ok):
@@ -255,7 +286,7 @@ def _build(ctx: ModuleContext) -> None:
         return
     curses.doupdate()
     curses.flushinp()
-    debs = sorted(glob.glob(os.path.join(WORKDIR, "*.deb")))
+    debs = sorted(glob.glob(os.path.join(WORKDIR, _pkg_glob())))
     tail = ""
     try:
         with open(BUILDBG, errors="replace") as f:
@@ -290,7 +321,8 @@ def _investigate_build_failure(ctx: ModuleContext) -> None:
         tail = f"(log unreadable: {e})"
     messages = [
         {"role": "system", "content": ai.ops_prompt(
-            ["apt_install", "apt_update", "apt_repair"]) +
+            ["dnf_install", "dnf_makecache"] if _backend() == "rpm"
+            else ["apt_install", "apt_update", "apt_repair"]) +
             " Investigate the kernel build failure from the log tail. "
             "Explain the cause and propose concrete corrective operations "
             "(e.g. installing missing build dependencies). Never propose "
@@ -311,19 +343,39 @@ def _investigate_build_failure(ctx: ModuleContext) -> None:
 
 def _install(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
-    debs = sorted(glob.glob(os.path.join(WORKDIR, "*.deb")))
-    if not debs:
+    rpm = _backend() == "rpm"
+    pkgs = sorted(glob.glob(os.path.join(WORKDIR, _pkg_glob())))
+    if not pkgs:
+        ext = ".rpm" if rpm else ".deb"
         message_box(ctx.stdscr, "Install",
-                    ["no .deb packages found in " + WORKDIR +
-                     " (build first with 'make bindeb-pkg')"], colors_ok)
+                    [f"no {ext} packages found in " + WORKDIR +
+                     f" (build first with 'make {_pkg_target()}')"], colors_ok)
         return
-    items = [(os.path.basename(d), d) for d in debs] + [("Back", "")]
+    items = [(os.path.basename(d), d) for d in pkgs] + [("Back", "")]
     sel = menu(ctx.stdscr, "Install kernel packages (approved)", items, colors_ok)
     if sel in (-1, len(items) - 1):
         return
-    run_operation(ctx.stdscr, ctx, "dpkg_install_local", {"path": debs[sel]},
+    if rpm:
+        # Fedora kernel RPM scriptlets regenerate the initramfs via
+        # kernel-install/dracut; no manual initramfs step is needed.
+        run_operation(ctx.stdscr, ctx, "rpm_install_local",
+                      {"path": pkgs[sel]}, colors_ok)
+        ai.audit("kernel-install", pkgs[sel])
+        message_box(ctx.stdscr, "Install",
+                    ["Installed alongside existing kernels; the running kernel "
+                     "and existing working kernels are untouched.",
+                     "The initramfs is regenerated by the kernel RPM "
+                     "scriptlets (kernel-install/dracut).",
+                     "GRUB gains a new entry; the default entry and timeout are "
+                     "NOT changed.",
+                     "Reboot manually when ready and select the new kernel from "
+                     "the GRUB menu if desired.",
+                     "Rollback: reboot and choose the previous kernel; nothing "
+                     "was removed automatically."], colors_ok)
+        return
+    run_operation(ctx.stdscr, ctx, "dpkg_install_local", {"path": pkgs[sel]},
                   colors_ok)
-    ai.audit("kernel-install", debs[sel])
+    ai.audit("kernel-install", pkgs[sel])
     run_operation(ctx.stdscr, ctx, "initramfs_update", {}, colors_ok)
     message_box(ctx.stdscr, "Install",
                 ["Installed alongside existing kernels; the running kernel "

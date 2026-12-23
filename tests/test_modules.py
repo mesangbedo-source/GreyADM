@@ -385,7 +385,11 @@ class ReadOnlyFunctionTest(unittest.TestCase):
         self._check("ai_kernel", "Discover kernels", ["kernel"], min_lines=3)
 
     def test_ai_deps_report_problems_is_readonly(self):
-        self._check("ai_deps", "Report problems", ["apt"], min_lines=2)
+        # Backend-adaptive needle (a534761 pattern): the report surfaces
+        # the host's package-manager tooling -- apt commands on the Debian
+        # family, dnf on rpm hosts.
+        needle = "apt" if shutil.which("dpkg-query") else "dnf"
+        self._check("ai_deps", "Report problems", [needle], min_lines=2)
 
     def test_diskusage_shows_readonly_notice(self):
         """diskusage is an auto-running list view, not a menu item."""

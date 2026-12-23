@@ -249,5 +249,93 @@ class CodecAndRepoBranchTests(unittest.TestCase):
                             f"apt backend must list apt sources: {paths}")
 
 
+class RpmInstallLocalTests(unittest.TestCase):
+    """rpm_install_local mirrors dpkg_install_local (.rpm validation,
+    dnf install argv); the dpkg op stays byte-identical on Debian."""
+
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_argv_and_env(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".rpm") as tf:
+            p = _prep("rpm_install_local", {"path": tf.name})
+            self.assertEqual(_argv(p), ["dnf", "install", "-y", tf.name])
+            self.assertEqual(p.actions[0].env, {"LC_ALL": "C"})
+
+    def test_rejects_bad_paths(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".rpm") as tf:
+            for bad in ("relative.rpm", tf.name + ".deb",
+                        "/nonexistent/yaist-test.rpm", "/tmp/../etc/passwd.rpm"):
+                with self.assertRaises(ValidationError, msg=bad):
+                    _prep("rpm_install_local", {"path": bad})
+
+    def test_dpkg_install_local_unchanged(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".deb") as tf:
+            p = _prep("dpkg_install_local", {"path": tf.name})
+            self.assertEqual(_argv(p), ["apt-get", "install", "-y", tf.name])
+        with self.assertRaises(ValidationError):
+            _prep("dpkg_install_local", {"path": "/tmp/x.rpm"})
+
+
+class AiRoutingTests(unittest.TestCase):
+    """AI-driven flows (ai_deps/ai_kernel/ai_updates) must route through
+    backend selection: Debian lists byte-identical, rpm hosts get dnf."""
+
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def _backend(self, name):
+        from yaist.modules import software
+        return mock.patch.object(software, "_pkg_backend", return_value=name)
+
+    def test_ai_deps_lists(self):
+        from yaist.modules import ai_deps
+        self.assertEqual(ai_deps.DEPS_OPS,
+                         ["apt_repair", "apt_install", "dpkg_configure"])
+        self.assertEqual(sorted(ai_deps.DESTRUCTIVE_OPS),
+                         ["apt_purge", "apt_remove", "dnf_purge", "dnf_remove"])
+        with self._backend("apt"):
+            self.assertEqual(ai_deps._deps_ops(), ai_deps.DEPS_OPS)
+        with self._backend("rpm"):
+            self.assertEqual(ai_deps._deps_ops(), ai_deps.DNF_DEPS_OPS)
+            for op in ai_deps.DNF_DEPS_OPS:
+                self.assertIn(op, opsmod.REGISTRY)
+
+    def test_ai_updates_lists(self):
+        from yaist.modules import ai_updates
+        self.assertEqual(ai_updates.APT_OPS,
+                         ["apt_update", "apt_upgrade", "apt_install",
+                          "apt_repair", "dpkg_configure", "apt_hold",
+                          "apt_unhold"])
+        with self._backend("apt"):
+            self.assertEqual(ai_updates._upd_ops(), ai_updates.APT_OPS)
+        with self._backend("rpm"):
+            self.assertEqual(ai_updates._upd_ops(), ai_updates.DNF_UPDATES_OPS)
+            for op in ai_updates.DNF_UPDATES_OPS:
+                self.assertIn(op, opsmod.REGISTRY)
+
+    def test_ai_kernel_helpers(self):
+        from yaist.modules import ai_kernel
+        self.assertEqual(ai_kernel.BUILD_DEPS,
+                         ["build-essential", "flex", "bison", "libssl-dev",
+                          "libelf-dev", "bc", "kmod", "cpio", "fakeroot",
+                          "rsync"])
+        with self._backend("apt"):
+            self.assertEqual(ai_kernel._build_deps(), ai_kernel.BUILD_DEPS)
+            self.assertEqual(ai_kernel._pkg_check_cmd("bc"), ["dpkg", "-s", "bc"])
+            self.assertEqual(ai_kernel._pkg_target(), "bindeb-pkg")
+            self.assertEqual(ai_kernel._pkg_glob(), "*.deb")
+        with self._backend("rpm"):
+            self.assertEqual(ai_kernel._build_deps(), ai_kernel.BUILD_DEPS_RPM)
+            self.assertEqual(ai_kernel._pkg_check_cmd("bc"), ["rpm", "-q", "bc"])
+            self.assertEqual(ai_kernel._pkg_target(), "rpm-pkg")
+            self.assertEqual(ai_kernel._pkg_glob(), "*.rpm")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,7 @@ import os
 
 from yaist.core import ai
 from yaist.modules import register_module
+from yaist.modules import software as _pkgmod
 from yaist.modules.base import (
     ModuleContext, have, host_label, menu, message_box, run_operation,
     search_menu,
@@ -20,6 +21,14 @@ from yaist.modules.base import (
 APPIMAGE_DIRS = ["~/AppImage", "~/.local/bin", "/opt", "/usr/local/bin"]
 APT_OPS = ["apt_update", "apt_upgrade", "apt_install", "apt_repair",
            "dpkg_configure", "apt_hold", "apt_unhold"]
+# rpm hosts: no apt_repair/dpkg_configure equivalents; update->makecache,
+# upgrade, install, holds via versionlock.
+DNF_UPDATES_OPS = ["dnf_makecache", "dnf_upgrade", "dnf_install",
+                   "dnf_hold", "dnf_unhold"]
+
+
+def _upd_ops() -> list[str]:
+    return DNF_UPDATES_OPS if _pkgmod._pkg_backend() == "rpm" else APT_OPS
 
 
 def _provider_or_message(ctx: ModuleContext, title: str):
@@ -37,7 +46,7 @@ def _ask(ctx: ModuleContext, prov: dict, context: str, question: str,
          title: str = "AI analysis") -> None:
     messages = [
         {"role": "system", "content": ai.ops_prompt(
-            APT_OPS + ["flatpak_update", "flatpak_repair"]) +
+            _upd_ops() + ["flatpak_update", "flatpak_repair"]) +
             " Explain findings in plain text when asked to investigate; "
             "only emit the ops JSON when asked for a plan."},
         {"role": "user", "content":
@@ -88,6 +97,12 @@ def _plan_and_apply(ctx: ModuleContext, prov: dict, context: str,
 # ---------------------------------------------------------------- APT
 
 def _apt_context() -> str:
+    if _pkgmod._pkg_backend() == "rpm":
+        return ai.gather({
+            "upgradable packages": ["dnf", "repoquery", "--upgrades", "-q"],
+            "held packages (versionlock)": ["dnf", "versionlock", "list"],
+            "dnf check (broken deps)": ["dnf", "check"],
+        })
     return ai.gather({
         "apt list --upgradable": ["sh", "-c",
                                   "apt list --upgradable 2>/dev/null | head -60"],
@@ -99,39 +114,42 @@ def _apt_context() -> str:
 
 def _apt_flow(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
+    rpm = _pkgmod._pkg_backend() == "rpm"
+    title = "Package updates" if rpm else "APT updates"
+    state = "Package state" if rpm else "APT state"
     while True:
         items = [("Summarize pending updates", "read-only"),
                  ("Investigate with AI", "explain problems"),
                  ("Plan & execute (OK)", "approved ops, conventional backend"),
                  ("AI OK", "iterative AI investigation + execution"),
                  ("Back", "")]
-        idx = menu(ctx.stdscr, "APT updates", items, colors_ok)
+        idx = menu(ctx.stdscr, title, items, colors_ok)
         if idx in (-1, len(items) - 1):
             return
         if idx == 0:
-            message_box(ctx.stdscr, "APT state", _apt_context().splitlines(),
+            message_box(ctx.stdscr, state, _apt_context().splitlines(),
                         colors_ok)
         elif idx == 1:
-            prov = _provider_or_message(ctx, "APT updates")
+            prov = _provider_or_message(ctx, title)
             if prov:
                 _ask(ctx, prov, _apt_context(),
                      "Investigate the package state: summarize pending "
                      "updates, held packages and any broken dependencies.")
         elif idx == 2:
-            prov = _provider_or_message(ctx, "APT updates")
+            prov = _provider_or_message(ctx, title)
             if prov:
                 _plan_and_apply(ctx, prov, _apt_context(),
                                 "Plan the update/repair operations for this "
-                                "system.", APT_OPS)
+                                "system.", _upd_ops())
                 message_box(ctx.stdscr, "Verification",
                             _apt_context().splitlines(), colors_ok)
         elif idx == 3:
-            prov = _provider_or_message(ctx, "APT updates")
+            prov = _provider_or_message(ctx, title)
             if prov:
                 ai.run_ai_ok(ctx.stdscr, ctx,
                              "Update the system packages and repair any "
                              "broken dependencies; verify the final package "
-                             "state.", _apt_context, APT_OPS,
+                             "state.", _apt_context, _upd_ops(),
                              target_label=host_label())
 
 
@@ -276,8 +294,10 @@ def _appimage_zsync_update(ctx: ModuleContext, row: list[str]) -> None:
 
 def run_ai_updates(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
+    rpm = _pkgmod._pkg_backend() == "rpm"
     while True:
-        items = [("APT updates", "packages, holds, broken deps"),
+        items = [("Package updates" if rpm else "APT updates",
+                  "packages, holds, broken deps"),
                  ("Flatpak updates", "apps and runtimes"),
                  ("AppImage updates", "discovery, zsync, rollback"),
                  ("Back", "")]
@@ -293,4 +313,5 @@ def run_ai_updates(ctx: ModuleContext) -> None:
 
 
 register_module("ai_updates", "Artificial Intelligence", "Software Updates",
-                "APT/Flatpak/AppImage updates with LLM assistance", run_ai_updates)
+                "Package (APT/dnf)/Flatpak/AppImage updates with LLM assistance",
+                run_ai_updates)

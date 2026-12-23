@@ -8,14 +8,33 @@ from __future__ import annotations
 
 from yaist.core import ai
 from yaist.modules import register_module
+from yaist.modules import software as _pkgmod
 from yaist.modules.base import (
     ModuleContext, host_label, menu, message_box, run, run_operation,
 )
 
 DEPS_OPS = ["apt_repair", "apt_install", "dpkg_configure"]
+# rpm hosts: no apt-style automatic repair op exists; the AI may propose
+# installs and metadata refresh only (see the Apply-repair fallback below).
+DNF_DEPS_OPS = ["dnf_install", "dnf_makecache"]
+# Destructive removals are never executed automatically, on any backend.
+DESTRUCTIVE_OPS = frozenset({"apt_remove", "apt_purge", "dnf_remove", "dnf_purge"})
+
+
+def _backend() -> str:
+    return _pkgmod._pkg_backend()
+
+
+def _deps_ops() -> list[str]:
+    return DNF_DEPS_OPS if _backend() == "rpm" else DEPS_OPS
 
 
 def _deps_context() -> str:
+    if _backend() == "rpm":
+        return ai.gather({
+            "dnf check (broken deps)": ["dnf", "check"],
+            "held packages (versionlock)": ["dnf", "versionlock", "list"],
+        })
     return ai.gather({
         "dpkg audit": ["dpkg", "--audit"],
         "apt-get check": ["apt-get", "check"],
@@ -34,7 +53,7 @@ def _investigate(ctx: ModuleContext) -> None:
                     colors_ok)
         return
     messages = [
-        {"role": "system", "content": ai.ops_prompt(DEPS_OPS) +
+        {"role": "system", "content": ai.ops_prompt(_deps_ops()) +
          " Investigate and explain. Only emit ops JSON when a plan is "
          "requested. Never propose removing packages automatically."},
         {"role": "user", "content":
@@ -56,7 +75,7 @@ def _investigate(ctx: ModuleContext) -> None:
     for r in rejected:
         message_box(ctx.stdscr, "AI analysis", [f"REJECTED: {r}"], colors_ok)
     for o in ops:
-        if o["op"] in ("apt_remove", "apt_purge"):
+        if o["op"] in DESTRUCTIVE_OPS:
             message_box(ctx.stdscr, "AI analysis",
                         [f"REJECTED: destructive op {o['op']} is not executed "
                          "automatically"], colors_ok)
@@ -67,12 +86,15 @@ def _investigate(ctx: ModuleContext) -> None:
 
 def run_ai_deps(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
+    rpm = _backend() == "rpm"
     while True:
         items = [("Report problems", "read-only discovery"),
-                 ("Simulate repair", "apt-get -s, no changes"),
+                 ("Simulate repair", "dnf check, read-only" if rpm
+                  else "apt-get -s, no changes"),
                  ("Investigate with AI", "explain + proposed fixes"),
                  ("AI OK", "iterative AI investigation + execution"),
-                 ("Apply repair (OK)", "apt_repair op"),
+                 ("Apply repair (OK)", "read-only check fallback" if rpm
+                  else "apt_repair op"),
                  ("Back", "")]
         idx = menu(ctx.stdscr, "Dependency Resolution", items, colors_ok)
         if idx in (-1, len(items) - 1):
@@ -81,9 +103,18 @@ def run_ai_deps(ctx: ModuleContext) -> None:
             message_box(ctx.stdscr, "Package state", _deps_context().splitlines(),
                         colors_ok)
         elif idx == 1:
-            rc, out, err = run(["apt-get", "-s", "install", "-f"])
-            message_box(ctx.stdscr, "Simulated repair",
-                        (out or err).splitlines(), colors_ok)
+            if rpm:
+                # dnf has no apt-get -s repair simulation; the read-only
+                # dependency check is the closest analog.
+                rc, out, err = run(["dnf", "check"], timeout=60)
+                message_box(ctx.stdscr, "Simulated repair",
+                            ["(dnf: no simulation; read-only check)",
+                             (out or err).strip() or "(no problems found)"],
+                            colors_ok)
+            else:
+                rc, out, err = run(["apt-get", "-s", "install", "-f"])
+                message_box(ctx.stdscr, "Simulated repair",
+                            (out or err).splitlines(), colors_ok)
         elif idx == 2:
             _investigate(ctx)
         elif idx == 3:
@@ -91,15 +122,25 @@ def run_ai_deps(ctx: ModuleContext) -> None:
                 ai.run_ai_ok(ctx.stdscr, ctx,
                              "Resolve broken/held package dependencies on "
                              "this machine and verify the package state.",
-                             _deps_context, DEPS_OPS,
+                             _deps_context, _deps_ops(),
                              target_label=host_label())
         elif idx == 4:
-            run_operation(ctx.stdscr, ctx, "apt_repair", {}, colors_ok)
-            ai.audit("executed", f"target={host_label()} apt_repair {{}}")
-            message_box(ctx.stdscr, "Verification",
-                        ai.gather({"dpkg audit": ["dpkg", "--audit"],
-                                   "apt-get check": ["apt-get", "check"]})
-                        .splitlines(), colors_ok)
+            if rpm:
+                # Explicit backend-aware fallback: rpm has no apt-style
+                # automatic repair; run the read-only check instead.
+                rc, out, err = run(["dnf", "check"], timeout=60)
+                lines = ["rpm backend: no apt-style automatic repair op;",
+                         "read-only dependency check instead:", ""]
+                lines += (out or err).splitlines() or ["(no problems found)"]
+                message_box(ctx.stdscr, "Repair (rpm fallback)", lines,
+                            colors_ok)
+            else:
+                run_operation(ctx.stdscr, ctx, "apt_repair", {}, colors_ok)
+                ai.audit("executed", f"target={host_label()} apt_repair {{}}")
+                message_box(ctx.stdscr, "Verification",
+                            ai.gather({"dpkg audit": ["dpkg", "--audit"],
+                                       "apt-get check": ["apt-get", "check"]})
+                            .splitlines(), colors_ok)
 
 
 register_module("ai_deps", "Artificial Intelligence", "Dependency Resolution",

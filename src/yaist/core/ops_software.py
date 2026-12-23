@@ -351,6 +351,17 @@ def op_dpkg_configure(a):
                     [Cmd(["dpkg", "--configure", "-a"], env=APT_ENV)])
 
 
+@register("rpm_install_local")
+def op_rpm_install_local(a):
+    path = v_req(a, "path")
+    if not path.startswith("/") or ".." in path.split("/") or not path.endswith(".rpm"):
+        raise ValidationError(f"local package must be an absolute .rpm path: {path!r}")
+    if not os.path.isfile(path):
+        raise ValidationError(f"package file not found: {path}")
+    return Prepared("rpm_install_local", a, f"Install local package {path}",
+                    [Cmd(["dnf", "install", "-y", path], env=DNF_ENV)])
+
+
 @register("apt_repair")
 def op_apt_repair(a):
     return Prepared("apt_repair", a, "Repair broken dependencies",
