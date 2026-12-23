@@ -20,6 +20,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -116,7 +117,20 @@ async def test_every_category_lists_expected_modules():
     try:
         for cat in CATS:
             await app.goto_category(cat)
-            got = await app.wait_until(lambda: app.pane_labels("mods") or None)
+            # wait for STABLE labels: pane rendering is progressive and
+            # wait_until's first non-empty capture can be partial under
+            # full-suite load (observed: Storage captured as
+            # ['Expert Partitioner'] only — test-side timing, fixed here)
+            got = None
+            prev = None
+            deadline = time.monotonic() + 15.0
+            while time.monotonic() < deadline:
+                cur = app.pane_labels("mods")
+                if cur and cur == prev:
+                    got = cur
+                    break
+                prev = cur
+                await app.settle(150)
             assert got == MODS[cat], f"{cat}: {got} != {MODS[cat]}"
     finally:
         await app.tui.stop()
@@ -265,15 +279,31 @@ async def test_partitions_match_lsblk():
         await app.open_module("Expert Partitioner")
         await app.choose("Partitions")
         await app.settle(800)
-        # the view opens as a disk-selection menu; Enter into the first disk
+        # Ground truth: lsblk's real partitions and the disk owning each.
+        parts, owner = [], None
+        for line in sh("lsblk", "-ln", "-o", "NAME,TYPE,PKNAME").splitlines():
+            f = line.split()
+            if len(f) == 3 and f[1] == "part" and not f[0].startswith("loop"):
+                parts.append(f[0])
+                owner = owner or (f[2] if f[2] != "-" else None)
+        assert parts and owner, "no real partitions found; test premise invalid"
+        # The view opens as a disk-selection menu (search_menu: all disks
+        # in probe order — `lsblk -dln` disks-only order — first item
+        # preselected).  Move to the disk that actually OWNS the
+        # partitions: probe order is not guaranteed to put a partitioned
+        # disk first (QA-D3 — the old "first disk" premise failed
+        # deterministically whenever an unpartitioned experimental disk
+        # enumerated first).
+        disks = [f[0] for f in
+                 (line.split() for line in
+                  sh("lsblk", "-dln", "-o", "NAME,TYPE").splitlines())
+                 if len(f) == 2 and f[1] == "disk"]
+        assert owner in disks, f"partition-owning disk {owner} not enumerated"
+        for _ in range(disks.index(owner)):
+            await app.tui.press("down")
+            await app.settle(80)
         await app.tui.press("enter")
         await app.settle(1500)
-        parts = []
-        for line in sh("lsblk", "-ln", "-o", "NAME,TYPE").splitlines():
-            f = line.split()
-            if len(f) == 2 and f[1] == "part" and not f[0].startswith("loop"):
-                parts.append(f[0])
-        assert parts, "no real partitions found; test premise invalid"
         assert any(p in app.text() for p in parts), \
             f"none of lsblk's partitions {parts} appear in the Partitions view"
     finally:
