@@ -89,10 +89,21 @@ GRUB_VALUE_RE = re.compile(r"^[A-Za-z0-9 _.,:=/@%+-]{0,512}$")
 GRUB_PARAM_RE = re.compile(r"^[A-Za-z0-9_=./:,+-]{1,128}$")
 
 
+def _grub_boot_dir() -> str:
+    """Directory holding grub.cfg/grubenv: Fedora/RHEL use /boot/grub2,
+    the Debian family /boot/grub (B relay finding, F45-D07)."""
+    return "/boot/grub2" if os.path.isdir("/boot/grub2") else "/boot/grub"
+
+
 def _grub_cmd() -> list[str]:
     if shutil.which("update-grub"):
         return ["update-grub"]
-    return ["grub-mkconfig", "-o", "/boot/grub/grub.cfg"]
+    if shutil.which("grub2-mkconfig"):
+        # Fedora/RHEL family: grub2-mkconfig, grub.cfg under /boot/grub2
+        # (BLS entries in /boot/loader/entries are picked up from there).
+        return ["grub2-mkconfig", "-o", "/boot/grub2/grub.cfg"]
+    # Generic grub-mkconfig: pick the distro's grub location.
+    return ["grub-mkconfig", "-o", _grub_boot_dir() + "/grub.cfg"]
 
 
 def _grub_lines(old: str) -> list[str]:
@@ -194,7 +205,8 @@ def op_grub_default_entry(a):
     if shutil.which("grub-set-default"):
         cmd = Cmd(["grub-set-default", entry])
     else:
-        cmd = Cmd(["grub-editenv", "/boot/grub/grubenv", "set", f"saved_entry={entry}"])
+        cmd = Cmd(["grub-editenv", _grub_boot_dir() + "/grubenv", "set",
+                   f"saved_entry={entry}"])
     return Prepared("grub_default_entry", a, f"Set default GRUB entry to {entry}", [cmd])
 
 
@@ -204,7 +216,8 @@ def op_grub_reboot_once(a):
     if not re.match(r"^[A-Za-z0-9_. :+@-]+$", entry):
         raise ValidationError(f"invalid GRUB entry id: {entry!r}")
     cmd = Cmd(["grub-reboot", entry]) if shutil.which("grub-reboot") else Cmd(
-        ["grub-editenv", "/boot/grub/grubenv", "set", f"next_entry={entry}"])
+        ["grub-editenv", _grub_boot_dir() + "/grubenv", "set",
+         f"next_entry={entry}"])
     return Prepared("grub_reboot_once", a, f"Boot {entry} on next reboot only", [cmd])
 
 

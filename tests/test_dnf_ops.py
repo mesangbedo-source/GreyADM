@@ -497,6 +497,56 @@ class RepoGpgIntegrityTests(unittest.TestCase):
                                 "gpgcheck=on" in l for l in lines), lines)
 
 
+class GrubCmdTests(unittest.TestCase):
+    """_grub_cmd tooling detection (F45-D07) and backend-aware rollback
+    hints (F45-D08); the Debian update-grub path stays byte-identical."""
+
+    def _cmd(self, which_map, grub2_dir=False):
+        from yaist.core import ops_system
+        with mock.patch.object(ops_system.shutil, "which",
+                               side_effect=lambda b: which_map.get(b)), \
+             mock.patch.object(ops_system.os.path, "isdir",
+                               return_value=grub2_dir):
+            return ops_system._grub_cmd()
+
+    def test_update_grub_preferred(self):
+        self.assertEqual(self._cmd({"update-grub": "/usr/sbin/update-grub"}),
+                         ["update-grub"])
+
+    def test_grub2_mkconfig(self):
+        self.assertEqual(self._cmd({"grub2-mkconfig": "/usr/bin/grub2-mkconfig"}),
+                         ["grub2-mkconfig", "-o", "/boot/grub2/grub.cfg"])
+
+    def test_generic_mkconfig_grub2_dir(self):
+        self.assertEqual(self._cmd({}, grub2_dir=True),
+                         ["grub-mkconfig", "-o", "/boot/grub2/grub.cfg"])
+
+    def test_generic_mkconfig_debian_dir(self):
+        self.assertEqual(self._cmd({}, grub2_dir=False),
+                         ["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+
+    def test_grubenv_fallback_paths(self):
+        # B relay: the grub-editenv fallbacks must follow the same
+        # /boot/grub2 vs /boot/grub detection as grub.cfg (F45-D07).
+        from yaist.core import ops_system
+        with mock.patch.object(ops_system.shutil, "which", return_value=None), \
+             mock.patch.object(ops_system.os.path, "isdir", return_value=True):
+            p = ops_system.op_grub_default_entry({"entry": "fedora"})
+            self.assertEqual(_argv(p),
+                             ["grub-editenv", "/boot/grub2/grubenv", "set",
+                              "saved_entry=fedora"])
+            p = ops_system.op_grub_reboot_once({"entry": "fedora"})
+            self.assertEqual(_argv(p),
+                             ["grub-editenv", "/boot/grub2/grubenv", "set",
+                              "next_entry=fedora"])
+        with mock.patch.object(ops_system.shutil, "which", return_value=None), \
+             mock.patch.object(ops_system.os.path, "isdir", return_value=False):
+            p = ops_system.op_grub_default_entry({"entry": "deb"})
+            self.assertEqual(_argv(p),
+                             ["grub-editenv", "/boot/grub/grubenv", "set",
+                              "saved_entry=deb"])
+
+
 
 if __name__ == "__main__":
     unittest.main()
