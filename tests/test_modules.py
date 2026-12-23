@@ -178,7 +178,28 @@ class ReadOnlyFunctionTest(unittest.TestCase):
                    "| awk '{print $1}' | head -40")
         units = [u for u in truth.split() if u.endswith(".service")][:5]
         self.assertTrue(units, "no services on host to verify against")
-        self._check("services", "Services", units[:3])
+        app = launch("services")
+        try:
+            app.drain(1.6)
+            self.assertTrue(app.choose("Services"),
+                            "services: cannot reach 'Services'")
+            app.drain(2.5)
+            self.assertTrue(app.alive(), "services: crashed")
+            # The list clips long unit names on the *selected* row only; move
+            # the selection one row down so every checked unit renders in
+            # full.  Host-independent: Fedora's first service (alphabetical)
+            # abrt-journal-core.service is 25 chars and would otherwise be
+            # truncated on the selected row.
+            app.send(DOWN)
+            app.drain(0.8)
+            text = app.screen()
+            self.assertGreaterEqual(len(app.visible_lines()), 3,
+                                    "services: empty screen")
+            for nd in units[:3]:
+                self.assertIn(nd, text,
+                              f"services: expected {nd!r} on screen")
+        finally:
+            app.close()
 
     def test_services_timers_lists_real_timers(self):
         truth = sh("systemctl list-timers --plain --no-legend | awk '{print $1}'")
