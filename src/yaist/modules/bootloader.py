@@ -86,19 +86,22 @@ def _grub_menu(ctx: ModuleContext) -> None:
 
 def _system_info(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
+    # Line caps keep every section heading on screen even at 80x24
+    # (visible window h-3 = 21 rows: 4 headings + 4 separators + caps);
+    # the truncation marker + scrolling keep the full output accessible.
     lines = []
     rc, out, err = run(["lscpu"])
     if rc == 0:
-        lines.extend(section_lines(out, "CPU:", 40))
+        lines.extend(section_lines(out, "CPU:", 5))
     rc, out, err = run(["free", "-h"])
     if rc == 0:
-        lines.extend(["", *section_lines(out, "Memory:", 10)])
+        lines.extend(["", *section_lines(out, "Memory:", 3)])
     rc, out, err = run(["lsblk", "-o", "NAME,SIZE,TYPE,MOUNTPOINT"])
     if rc == 0:
-        lines.extend(["", *section_lines(out, "Block devices:", 30)])
+        lines.extend(["", *section_lines(out, "Block devices:", 4)])
     rc, out, err = run(["uname", "-a"])
     if rc == 0:
-        lines.extend(["", *section_lines(out, "Kernel:", 5)])
+        lines.extend(["", *section_lines(out, "Kernel:", 1)])
     message_box(ctx.stdscr, "System information", lines, colors_ok)
 
 

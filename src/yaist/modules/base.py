@@ -90,9 +90,13 @@ def section_lines(out: str, heading: str = "", max_lines: int = 40) -> list[str]
     merges/overwrites sections. Split into lines and cap by LINE count —
     a char-slice cap (e.g. out[:2000]) cuts mid-line instead."""
     ls = out.splitlines()
-    parts = ([heading] if heading else []) + ls[:max_lines]
     if len(ls) > max_lines:
-        parts.append(f"... [truncated: {len(ls) - max_lines} more lines]")
+        # marker line counts within the cap: section occupies <= max_lines
+        take = max(0, max_lines - 1)
+        parts = ([heading] if heading else []) + ls[:take]
+        parts.append(f"... [truncated: {len(ls) - take} more lines]")
+    else:
+        parts = ([heading] if heading else []) + ls
     return parts
 
 
@@ -184,7 +188,7 @@ def draw_keyhints(stdscr, hints: list[tuple[str, str]], colors_ok: bool = True,
     h, w = stdscr.getmaxyx()
     y = h - 2 if row is None else row
     try:
-        stdscr.addnstr(y, 0, "  ".join(f"[{k}]{t}" for k, t in hints)[:w - 1], w - 1,
+        stdscr.addnstr(y, 2, "  ".join(f"[{k}]{t}" for k, t in hints)[:w - 3], w - 3,
                        attr_color(stdscr, colors_ok, 4))
     except curses.error:
         pass
@@ -454,9 +458,36 @@ def message_box(stdscr, title: str, lines: list[str], colors_ok: bool = True) ->
             continue
 
 
+def _fit_columns(columns: list[tuple[str, int]], budget: int) -> list[int]:
+    """Shrink fixed column widths proportionally so their sum fits `budget`
+    (F45-R04: fixed Σ widths overflowed the screen — curses crash/wrap).
+    Min 3 columns each; overflow trimmed off the widest first."""
+    widths = [w for _, w in columns]
+    total = sum(widths)
+    if total <= budget:
+        return widths
+    fitted = [max(3, int(w * budget / total)) for w in widths]
+    while sum(fitted) > budget and max(fitted) > 3:
+        fitted[fitted.index(max(fitted))] -= 1
+    return fitted
+
+
+def _cell(text, width: int) -> str:
+    """Truncate cell/header text to width with a visible ellipsis
+    (F45-R03/R04)."""
+    text = str(text)
+    if len(text) <= width:
+        return text
+    return text[:width - 1] + "…" if width >= 2 else text[:width]
+
+
 def list_view(stdscr, title: str, columns: list[tuple[str, int]], rows: list[list[str]],
               colors_ok: bool = True, sortable: bool = True) -> None:
-    """Scrollable table with optional column sorting (s) and search (/)."""
+    """Scrollable table with optional column sorting (s) and search (/).
+
+    Columns shrink proportionally when the fixed widths exceed the terminal
+    width (F45-R04); the query indicator lives in the box title so the hint
+    row (h-2) stays clear of the bottom border (F45-R02)."""
     import curses
     scroll = 0
     hcol = 0
@@ -464,29 +495,36 @@ def list_view(stdscr, title: str, columns: list[tuple[str, int]], rows: list[lis
     shown = list(range(len(rows)))
     while True:
         h, w = stdscr.getmaxyx()
-        visible = h - 3
+        visible = h - 4
         stdscr.erase()
         box_title = f"{title}  ({len(shown)} rows)"
+        if query:
+            box_title += f"  /{query}"
         draw_box(stdscr, 0, 0, h, w, box_title, colors_ok)
-        # header
+        # header + columns fitted to the screen width (F45-R04)
+        widths = _fit_columns(columns, max(0, w - 3 - 2 * (len(columns) - 1)))
         x = 2
-        for ci, (name, width) in enumerate(columns):
+        for ci, (name, _ow) in enumerate(columns):
+            cw = widths[ci]
             attr = attr_color(stdscr, colors_ok, 4, True) if ci == hcol \
                 else attr_color(stdscr, colors_ok, 1, True)
-            stdscr.addnstr(1, x, (name[:width]).ljust(width), width, attr)
-            x += width + 2
+            n = min(cw, max(0, w - 1 - x))  # last-resort screen clamp
+            if n > 0:
+                stdscr.addnstr(1, x, _cell(name, cw)[:n].ljust(n), n, attr)
+            x += cw + 2
         for i, r in enumerate(shown[scroll:scroll + visible], start=scroll):
             x = 2
             row = rows[r]
-            for ci, (name, width) in enumerate(columns):
+            for ci, (name, _ow) in enumerate(columns):
+                cw = widths[ci]
                 val = str(row[ci]) if ci < len(row) else ""
                 attr = attr_color(stdscr, colors_ok, 5)
                 if ci == hcol:
                     attr |= curses.A_BOLD
-                stdscr.addnstr(2 + (i - scroll), x, val[:width], width, attr)
-                x += width + 2
-        status = f"query: /{query}" if query else ""
-        status_line(stdscr, h - 2, status, colors_ok)
+                n = min(cw, max(0, w - 1 - x))  # last-resort screen clamp
+                if n > 0:
+                    stdscr.addnstr(2 + (i - scroll), x, _cell(val, cw)[:n], n, attr)
+                x += cw + 2
         draw_keyhints(stdscr, [("/", "search"), ("←→", "column"), ("s", "sort"),
                                ("↑↓", "scroll"), ("Esc", "back")], colors_ok)
         stdscr.refresh()
