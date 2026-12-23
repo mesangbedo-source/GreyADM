@@ -174,11 +174,17 @@ def status_line(stdscr, y: int, text: str, colors_ok: bool = True) -> None:
         pass
 
 
-def draw_keyhints(stdscr, hints: list[tuple[str, str]], colors_ok: bool = True) -> None:
+def draw_keyhints(stdscr, hints: list[tuple[str, str]], colors_ok: bool = True,
+                  row: int | None = None) -> None:
+    """Key-hint bar. Default row: h-2 — inside the dialog frame, just above
+    the bottom border. Writing at h-1 overwrote the box's bottom border incl.
+    the corners (F45-R02). Callers whose frame ends higher than h-1 (control
+    centre: frames end at h-2) pass row=h-1."""
     import curses
     h, w = stdscr.getmaxyx()
+    y = h - 2 if row is None else row
     try:
-        stdscr.addnstr(h - 1, 0, "  ".join(f"[{k}]{t}" for k, t in hints)[:w - 1], w - 1,
+        stdscr.addnstr(y, 0, "  ".join(f"[{k}]{t}" for k, t in hints)[:w - 1], w - 1,
                        attr_color(stdscr, colors_ok, 4))
     except curses.error:
         pass
@@ -592,10 +598,10 @@ def _double_confirm(stdscr, prep: dict, colors_ok: bool) -> bool:
         stdscr.erase()
         draw_box(stdscr, 0, 0, h, w, "Irreversible operation", colors_ok)
         shown = text.replace("\n", " ")
-        for i, line in enumerate(text.splitlines()[:h - 3]):
+        for i, line in enumerate(text.splitlines()[:h - 4]):
             stdscr.addnstr(1 + i, 2, line[:w - 4], w - 4,
                            attr_color(stdscr, colors_ok, 3) if "IRREVERSIBLE" in line or "data loss" in line else attr_color(stdscr, colors_ok, 5))
-        stdscr.addnstr(h - 2, 2, "Type: " + value, w - 4, attr_color(stdscr, colors_ok, 5, True))
+        stdscr.addnstr(h - 3, 2, "Type: " + value, w - 4, attr_color(stdscr, colors_ok, 5, True))
         draw_keyhints(stdscr, [("Enter", "confirm"), ("Esc", "cancel")], colors_ok)
         stdscr.refresh()
         key = stdscr.getch()

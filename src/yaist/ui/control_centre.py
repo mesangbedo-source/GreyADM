@@ -184,7 +184,7 @@ def _control_centre(stdscr, snap: dict) -> None:
                  ("Esc/q", "back" if pane == 1 else "quit")]
         if pane == 0:
             hints.insert(0, ("h", "hosts"))
-        draw_keyhints(stdscr, hints, colors_ok)
+        draw_keyhints(stdscr, hints, colors_ok, row=h - 1)  # frames end at h-2
         stdscr.refresh()
 
         key = stdscr.getch()
