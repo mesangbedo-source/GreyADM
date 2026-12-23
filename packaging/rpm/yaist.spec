@@ -34,6 +34,11 @@ install -d %{buildroot}/usr/lib/yaist
 cp -a %{_builddir}/%{name}-%{version}/src/yaist %{buildroot}/usr/lib/yaist/
 find %{buildroot} -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find %{buildroot} -name '*.pyc' -delete 2>/dev/null || true
+# shebang-bearing modules: upstream ships them 644 (invoked via
+# "python3 <file>"), but the shebang declares them directly executable —
+# align the mode (rpmlint non-executable-script).
+chmod 755 %{buildroot}/usr/lib/yaist/yaist/core/helper.py \
+          %{buildroot}/usr/lib/yaist/yaist/ui/control_centre.py
 install -d %{buildroot}/usr/bin
 cat > %{buildroot}/usr/bin/yaist <<'LAUNCH'
 #!/bin/bash
