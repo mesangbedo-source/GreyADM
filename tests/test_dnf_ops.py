@@ -1,0 +1,252 @@
+"""Prepare-only (no package mutation) tests for the dnf/rpm package ops.
+
+Mirrors the apt op surface (F45-D02 follow-up: dnf backend for the
+software module).  Verifies argv construction, validation rejections,
+irreversible flags, backend routing in the software module, and the
+Debian-compat guarantees: op_apt_* argv unchanged, run_helper default
+timeout unchanged, PACKAGE_RE a strict superset.  Nothing here executes
+a transaction — prepare() only.
+"""
+from __future__ import annotations
+
+import inspect
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from yaist.core import ops as opsmod  # noqa: E402
+from yaist.core.util import ValidationError, v_package  # noqa: E402
+
+DNF_OPS = ["dnf_install", "dnf_remove", "dnf_purge", "dnf_upgrade",
+           "dnf_autoremove", "dnf_clean", "dnf_hold", "dnf_unhold",
+           "dnf_makecache", "dnf_mark_manual", "dnf_mark_auto"]
+
+
+def _prep(op: str, args: dict):
+    return opsmod.prepare(op, args)
+
+
+def _argv(prep) -> list:
+    return list(prep.actions[0].argv)
+
+
+class DnfOpRegistryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_all_dnf_ops_registered(self):
+        for op in DNF_OPS:
+            self.assertIn(op, opsmod.REGISTRY, f"{op} not registered")
+
+    def test_apt_ops_unchanged(self):
+        # Debian compatibility guard: the apt surface must stay byte-identical.
+        p = _prep("apt_install", {"packages": "bash"})
+        self.assertEqual(_argv(p),
+                         ["apt-get", "install", "-y", "--no-install-recommends", "bash"])
+        p = _prep("apt_hold", {"packages": "bash"})
+        self.assertEqual(_argv(p), ["apt-mark", "hold", "bash"])
+
+
+class DnfInstallRemoveTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_install_argv(self):
+        p = _prep("dnf_install", {"packages": ["bash", "whois"]})
+        self.assertEqual(_argv(p), ["dnf", "install", "-y", "bash", "whois"])
+        self.assertEqual(p.actions[0].env, {"LC_ALL": "C"})
+        self.assertIn("dnf remove", p.rollback_hint)
+
+    def test_install_comma_string(self):
+        p = _prep("dnf_install", {"packages": "bash,whois"})
+        self.assertEqual(_argv(p)[-2:], ["bash", "whois"])
+
+    def test_install_allow_downgrade(self):
+        p = _prep("dnf_install", {"packages": ["bash"], "allow_downgrade": True})
+        self.assertIn("--allow-downgrade", _argv(p))
+
+    def test_install_empty_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("dnf_install", {"packages": []})
+
+    def test_install_invalid_name_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("dnf_install", {"packages": ["rm -rf /"]})
+
+    def test_install_too_many_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("dnf_install", {"packages": [f"pkg{i}" for i in range(201)]})
+
+    def test_remove_argv(self):
+        p = _prep("dnf_remove", {"packages": ["bash"]})
+        self.assertEqual(_argv(p), ["dnf", "remove", "-y", "bash"])
+        self.assertIn("dnf install", p.rollback_hint)
+
+    def test_purge_is_irreversible_with_warning(self):
+        p = _prep("dnf_purge", {"packages": ["bash"]})
+        self.assertTrue(p.irreversible)
+        self.assertTrue(p.warnings, "purge must carry the rpm semantic warning")
+        self.assertEqual(_argv(p), ["dnf", "remove", "-y", "bash"])
+
+
+class DnfUpgradeCleanTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_upgrade_all(self):
+        p = _prep("dnf_upgrade", {})
+        self.assertEqual(_argv(p), ["dnf", "upgrade", "-y"])
+
+    def test_upgrade_specific(self):
+        p = _prep("dnf_upgrade", {"packages": "bash"})
+        self.assertEqual(_argv(p), ["dnf", "upgrade", "-y", "bash"])
+
+    def test_autoremove(self):
+        p = _prep("dnf_autoremove", {})
+        self.assertEqual(_argv(p), ["dnf", "autoremove", "-y"])
+
+    def test_clean_action_mapping(self):
+        self.assertEqual(_argv(_prep("dnf_clean", {"action": "clean"})),
+                         ["dnf", "clean", "all"])
+        self.assertEqual(_argv(_prep("dnf_clean", {"action": "autoclean"})),
+                         ["dnf", "clean", "packages"])
+        self.assertEqual(_argv(_prep("dnf_clean", {})),
+                         ["dnf", "clean", "all"])
+
+    def test_clean_bad_action_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("dnf_clean", {"action": "purge-everything"})
+
+
+class DnfHoldMarkTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_hold_unhold_versionlock(self):
+        self.assertEqual(_argv(_prep("dnf_hold", {"packages": ["bash"]})),
+                         ["dnf", "versionlock", "add", "bash"])
+        self.assertEqual(_argv(_prep("dnf_unhold", {"packages": ["bash"]})),
+                         ["dnf", "versionlock", "delete", "bash"])
+
+    def test_mark_manual_auto(self):
+        self.assertEqual(_argv(_prep("dnf_mark_manual", {"packages": ["bash"]})),
+                         ["dnf", "mark", "user", "bash"])
+        self.assertEqual(_argv(_prep("dnf_mark_auto", {"packages": ["bash"]})),
+                         ["dnf", "mark", "dependency", "bash"])
+
+    def test_makecache(self):
+        self.assertEqual(_argv(_prep("dnf_makecache", {})),
+                         ["dnf", "makecache"])
+
+
+class PackageNameCompatTests(unittest.TestCase):
+    """PACKAGE_RE must stay a strict superset: Debian names unchanged,
+    Fedora names with uppercase/underscore (perl-IO-Socket-SSL) accepted."""
+
+    def test_debian_names_unchanged(self):
+        for name in ("bash", "libssl3", "gstreamer1.0-plugins-good",
+                     "python3.11", "libaio1"):
+            self.assertEqual(v_package(name), name)
+
+    def test_fedora_names_accepted(self):
+        for name in ("perl-IO-Socket-SSL", "kernel_core", "abrt-addon-ccpp",
+                     "gstreamer1-plugins-base", "ffmpeg-free"):
+            self.assertEqual(v_package(name), name)
+
+
+class HelperTimeoutTests(unittest.TestCase):
+    def test_run_helper_default_timeout_unchanged(self):
+        from yaist.core import execute
+        sig = inspect.signature(execute.run_helper)
+        self.assertIn("timeout", sig.parameters)
+        self.assertEqual(sig.parameters["timeout"].default, 120)
+
+    def test_dnf_transaction_ops_have_extended_client_wait(self):
+        from yaist.modules import base
+        overrides = getattr(base, "OP_TIMEOUT_OVERRIDES", None)
+        self.assertIsNotNone(overrides, "base.OP_TIMEOUT_OVERRIDES missing")
+        for op in ("dnf_install", "dnf_upgrade", "dnf_remove"):
+            self.assertGreaterEqual(overrides[op], 300)
+        self.assertGreaterEqual(overrides.get("dnf_makecache", 0), 150)
+        # apt ops keep the default client wait
+        for op in ("apt_install", "apt_upgrade", "apt_remove"):
+            self.assertNotIn(op, overrides)
+
+
+class SoftwareModuleRoutingTests(unittest.TestCase):
+    """The software module must route every apt op it offers through
+    _OP_ROUTE when the rpm backend is active."""
+
+    APT_OPS_USED = ["apt_install", "apt_remove", "apt_purge", "apt_hold",
+                    "apt_unhold", "apt_update", "apt_upgrade", "apt_clean"]
+
+    def test_route_map_covers_module_ops(self):
+        from yaist.modules import software
+        route = getattr(software, "_OP_ROUTE", None)
+        self.assertIsNotNone(route, "software._OP_ROUTE missing")
+        opsmod.load_operations()
+        for apt_op in self.APT_OPS_USED:
+            self.assertIn(apt_op, route)
+            self.assertIn(route[apt_op], opsmod.REGISTRY)
+
+    @mock.patch("yaist.modules.software._pkg_backend", return_value="rpm")
+    def test_op_for_routes_on_rpm(self, _mock):
+        from yaist.modules import software
+        self.assertEqual(software._op_for("apt_install"), "dnf_install")
+        self.assertEqual(software._op_for("apt_clean"), "dnf_clean")
+
+    @mock.patch("yaist.modules.software._pkg_backend", return_value="apt")
+    def test_op_for_passthrough_on_apt(self, _mock):
+        from yaist.modules import software
+        self.assertEqual(software._op_for("apt_install"), "apt_install")
+
+    def test_pkg_backend_selection(self):
+        from yaist.modules import software
+        with mock.patch.object(software, "have",
+                               side_effect=lambda b: b == "rpm"):
+            self.assertEqual(software._pkg_backend(), "rpm")
+        with mock.patch.object(software, "have",
+                               side_effect=lambda b: b == "dpkg-query"):
+            self.assertEqual(software._pkg_backend(), "apt")
+        with mock.patch.object(software, "have", return_value=False):
+            # no apt module on the test host is the premise; rpm absent too
+            if "apt" not in sys.modules:
+                self.assertEqual(software._pkg_backend(), "none")
+
+
+class CodecAndRepoBranchTests(unittest.TestCase):
+    def test_codec_packages_fedora_branch(self):
+        from yaist.modules.software import codec_packages
+        pkgs = codec_packages("fedora")
+        self.assertIn("gstreamer1-plugins-base", pkgs)
+        self.assertIn("ffmpeg-free", pkgs)
+        # Debian-only packages must not leak into the Fedora set
+        self.assertNotIn("libavcodec-extra", pkgs)
+        self.assertNotIn("ubuntu-restricted-extras", codec_packages("ubuntu"))
+        self.assertNotIn("ubuntu-restricted-extras", codec_packages("fedora"))
+
+    def test_repo_list_matches_backend(self):
+        import glob
+        from yaist.modules import software
+        backend = software._pkg_backend()
+        repos = software._repo_list(software.ModuleContext(None))
+        paths = [r["path"] for r in repos]
+        if backend == "rpm":
+            self.assertTrue(all(p.startswith("/etc/yum.repos.d/") for p in paths),
+                            f"rpm backend must list yum.repos.d: {paths}")
+            if glob.glob("/etc/yum.repos.d/*.repo"):
+                self.assertTrue(paths, "yum.repos.d has .repo files but list is empty")
+        else:
+            self.assertTrue(all(p.startswith("/etc/apt/") for p in paths),
+                            f"apt backend must list apt sources: {paths}")
+
+
+if __name__ == "__main__":
+    unittest.main()
