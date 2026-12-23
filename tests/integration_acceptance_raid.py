@@ -294,12 +294,15 @@ class SingleDiskMultiPartitionRaid(unittest.TestCase):
             self.replace_via = "yaist-op"
         else:
             err = json.dumps(res)
-            # QA-D8: is_protected() protects ANY partition whose parent disk
-            # hosts active MD members (broader than its documented
-            # "OS/boot disk" contract), so same-disk partition replacement —
-            # the scenario this feature exists for — is refused at prepare
-            # (no Cmd runs, array untouched).  Record the refusal and
-            # complete via the product's remove+add ops (unguarded).
+            # F45-D10 (was QA-D8): is_protected() now scopes MD-member
+            # parent-disk protection to the members themselves — free
+            # sibling partitions of an MD-hosting disk are no longer
+            # protected, and the mdadm_replace member_sibling waiver is
+            # defence-in-depth.  Same-disk replacement therefore succeeds
+            # via the yaist op (branch above).  This fallback only fires
+            # if the guard still refuses (e.g. an OS/mounted/swap parent):
+            # record the refusal and complete via the product's remove+add
+            # ops (unguarded).
             assert "protected" in err, \
                 f"mdadm_replace failed unexpectedly: {err}"
             self.replace_via = "guard-refused-remove-add"
