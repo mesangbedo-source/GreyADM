@@ -288,10 +288,15 @@ def search_menu(stdscr, title: str, items: list[tuple[str, str]],
         # label column keeps descriptions from overlapping long labels
         labelw = min(30, max(10, (w - 10) // 2))
         descx = 4 + labelw + 2
-        for i in filtered[top:top + visible]:
+        for pos, i in enumerate(filtered[top:top + visible]):
             label, desc = items[i]
-            y = 1 + (i - top)
-            sel = (i == idx)
+            # pos = position in the window; idx is a position too. The old
+            # `y = 1 + (i - top)` / `sel = (i == idx)` used the ORIGINAL
+            # index — correct only for the contiguous full-range list (the
+            # dead-search era); sparse filtered subsets ran y off screen
+            # (mvwaddnwstr ERR, F45-R05 follow-up).
+            y = 1 + pos
+            sel = (top + pos == idx)
             if sel:
                 stdscr.addnstr(y, 1, " " * (w - 2), w - 2,
                                attr_color(stdscr, colors_ok, 6, True))
