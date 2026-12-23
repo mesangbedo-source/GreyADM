@@ -234,5 +234,30 @@ class ReplicationOpTests(unittest.TestCase):
             _prep("storage_perf", {"interval": 0})
 
 
+class BtrfsDeviceStatsTests(unittest.TestCase):
+    """Read-only per-device error counters (btrfs device stats)."""
+
+    @classmethod
+    def setUpClass(cls):
+        opsmod.load_operations()
+
+    def test_argv(self):
+        p = _prep("btrfs_device_stats", {"path": "/mnt/data"})
+        self.assertEqual(_argv(p), ["btrfs", "device", "stats", "/mnt/data"])
+        self.assertFalse(p.irreversible)
+
+    def test_registered_read_only(self):
+        spec = opsmod.REGISTRY["btrfs_device_stats"]
+        self.assertFalse(spec.mutates)
+
+    def test_path_required(self):
+        with self.assertRaises(ValidationError):
+            _prep("btrfs_device_stats", {})
+
+    def test_traversal_rejected(self):
+        with self.assertRaises(ValidationError):
+            _prep("btrfs_device_stats", {"path": "/mnt/../../etc"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -396,21 +396,31 @@ def _lvm_actions(stdscr, ctx: ModuleContext) -> None:
 MD_LEVELS_UI = ("linear", "raid0", "raid1", "raid4", "raid5", "raid6", "raid10")
 
 
+def _sync_text(sync) -> str:
+    """Render a raid-probe sync record for the array table (read-only)."""
+    if not sync:
+        return ""
+    action = sync.get("action") or ""
+    pct = sync.get("percent")
+    return f"{action} {pct:g}%" if pct is not None else action
+
+
 def _raid_actions(stdscr, ctx: ModuleContext) -> None:
     while True:
         items = [
-            ("Show table", "MD arrays (read-only inventory)"),
+            ("Show table", "MD arrays (read-only inventory + sync status)"),
             ("Create array", "mdadm --create (irreversible)"),
             ("Assemble", "mdadm --assemble [--scan]"),
             ("Stop array", "mdadm --stop"),
             ("Add member", "mdadm --add"),
             ("Mark member failed", "mdadm --fail"),
             ("Remove member", "mdadm --remove"),
+            ("Replace member", "mdadm --replace (old -> new)"),
             ("Grow array", "mdadm --grow"),
             ("Back", ""),
         ]
         idx = menu(stdscr, "Software RAID (MD)", items, True)
-        if idx in (-1, 8):
+        if idx in (-1, 9):
             return
         if idx == 0:
             r = _snapshot(ctx).get("probes", {}).get("raid", {})
@@ -419,8 +429,9 @@ def _raid_actions(stdscr, ctx: ModuleContext) -> None:
                             [f"unavailable: {r.get('reason')}"], True)
             else:
                 cols = [("name", 12), ("status", 10), ("level", 8),
-                        ("devices", 40)]
+                        ("sync", 20), ("devices", 40)]
                 rows = [[a["path"], a.get("status", ""), a.get("level") or "",
+                         _sync_text(a.get("sync")),
                          ", ".join(d["device"] for d in a.get("devices", []))]
                         for a in r.get("arrays", [])]
                 list_view(stdscr, "MD RAID", cols, rows, True)
@@ -481,6 +492,25 @@ def _raid_actions(stdscr, ctx: ModuleContext) -> None:
                 run_operation(stdscr, ctx, "mdadm_remove",
                               {"device": dev, "member": member}, True)
         elif idx == 7:
+            dev = text_input(stdscr, "Array device:", True, "/dev/md0")
+            if not dev:
+                continue
+            old = text_input(stdscr, "Member to replace (kernel name or stable ID):",
+                             True)
+            if not old:
+                continue
+            old_ref = _stable_ref(ctx, old)
+            if not old_ref:
+                message_box(stdscr, "Operation refused",
+                            [f"{old!r} has no stable disk ID — the hard "
+                             f"rule refuses kernel-letter RAID members."], True)
+                continue
+            new_ref = _select_disk(ctx)
+            if new_ref:
+                run_operation(stdscr, ctx, "mdadm_replace",
+                              {"device": dev, "old": old_ref, "new": new_ref},
+                              True)
+        elif idx == 8:
             dev = text_input(stdscr, "Array device:", True, "/dev/md0")
             n = text_input(stdscr, "New number of devices:", True)
             if dev and n:

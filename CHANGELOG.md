@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Storage monitoring gaps closed: read-only `btrfs_device_stats` op
+  (per-device read/write/corruption error counters) with a Btrfs menu
+  entry; MD RAID sync monitoring in the raid probe (sysfs `sync_action`
+  merged with `/proc/mdstat` progress — recovery/rebuild/reshape/check
+  percent) shown in the partitioner's MD RAID table; `mdadm --replace`
+  exposed in the partitioner TUI (op already existed).
+- Docs: `btrfs_send` incremental/resume semantics documented (no
+  mid-stream resume in btrfs-progs; incremental `-p` is the resume
+  pattern); OPERATIONS.md Btrfs table refreshed (was missing mkfs,
+  restore, device replace, subvolume list).
+
+### Tests
+
+- `tests/test_raid_probe.py`: /proc/mdstat parsing + sync-state merge
+  (modern and legacy progress formats, sysfs degradation).
+- `tests/test_btrfs_ops.py`: `btrfs_device_stats` argv/read-only flag.
+- `tests/test_partitioner_ops.py`: `mdadm_replace` argv + hard-rule
+  kernel-letter rejection.
+
 ## [0.4.4] - 2026-12-23
 
 ### Added

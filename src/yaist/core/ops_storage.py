@@ -1394,8 +1394,28 @@ def op_btrfs_device_scan(a):
                     [Cmd(["btrfs", "device", "scan", dev])])
 
 
+@register("btrfs_device_stats", mutates=False)
+def op_btrfs_device_stats(a):
+    """Read-only: per-device error counters (`btrfs device stats`).
+
+    Reports the read/write/corruption error counters kept in each device's
+    superblock — the same counters a `btrfs scrub` run maintains.  Nothing
+    is written; safe on mounted filesystems."""
+    path = v_subpath(v_req(a, "path"), "mountpoint")
+    return Prepared("btrfs_device_stats", a,
+                    f"Btrfs device error stats for {path}",
+                    [Cmd(["btrfs", "device", "stats", path])])
+
+
 @register("btrfs_send")
 def op_btrfs_send(a):
+    """Stream a subvolume (optionally incremental via `parent`) to a file.
+
+    Resumability: btrfs-progs has no mid-stream resume — a send is one
+    atomic stream.  The supported pattern for large/interruptible
+    replications is incremental send (`-p parent`): each run ships only
+    the delta since the parent snapshot, so an interrupted replication is
+    continued by sending the next delta, never by resuming a stream."""
     sub = v_subpath(v_req(a, "subvolume"), "subvolume")
     dest = v_abs_file(v_req(a, "destination"), "destination file")
     argv = ["btrfs", "send"]

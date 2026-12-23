@@ -174,6 +174,20 @@ class MdOpTests(unittest.TestCase):
         p = _prep("mdadm_stop", {"device": "/dev/md0"})
         self.assertEqual(_argv(p), ["mdadm", "--stop", "/dev/md0"])
 
+    def test_mdadm_replace(self):
+        p = _prep("mdadm_replace", {"device": "/dev/md0",
+                                    "old": "/dev/disk/by-id/ata-YAISTEST1-part1",
+                                    "new": "/dev/disk/by-id/ata-YAISTEST2"})
+        self.assertEqual(_argv(p), ["mdadm", "/dev/md0", "--replace",
+                                    "/dev/disk/by-id/ata-YAISTEST1-part1",
+                                    "/dev/disk/by-id/ata-YAISTEST2"])
+
+    def test_mdadm_replace_kernel_letter_rejected(self):
+        # Hard rule: old/new members must be stable IDs, never kernel letters.
+        with self.assertRaises(ValidationError):
+            _prep("mdadm_replace", {"device": "/dev/md0", "old": "/dev/sdc1",
+                                    "new": "/dev/disk/by-id/ata-YAISTEST2"})
+
 
 class TraversalGuardTests(unittest.TestCase):
     """v_device/v_mountpoint must reject '.'/'..' path components."""

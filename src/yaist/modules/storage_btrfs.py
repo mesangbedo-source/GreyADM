@@ -31,6 +31,7 @@ def _subvolume_menu(ctx: ModuleContext, path: str) -> None:
         items = [("Create subvolume", ""), ("Delete subvolume", "irreversible"),
                  ("Snapshot", "Create read-only snapshot"), ("Set default", "set-default subvolume"),
                  ("Balance", "start/stop/cancel/status"), ("Scrub", "start/cancel/status"),
+                 ("Device stats", "read/write/corruption error counters"),
                  ("Property", "set compression/ro/label"),
                  ("Send / Receive", "stream a subvolume to a file / receive"),
                  ("Back", "")]
@@ -70,6 +71,9 @@ def _subvolume_menu(ctx: ModuleContext, path: str) -> None:
                 run_operation(ctx.stdscr, ctx, "btrfs_scrub",
                               {"path": path, "action": ["start", "cancel", "status"][action]}, ctx._colors)
         elif idx == 6:
+            run_operation(ctx.stdscr, ctx, "btrfs_device_stats",
+                          {"path": path}, ctx._colors)
+        elif idx == 7:
             prop = menu(ctx.stdscr, "Property",
                         [("compression", ""), ("ro", ""), ("label", "")], ctx._colors)
             if prop >= 0:
@@ -78,7 +82,7 @@ def _subvolume_menu(ctx: ModuleContext, path: str) -> None:
                     run_operation(ctx.stdscr, ctx, "btrfs_property_set",
                                   {"path": path, "property": ["compression", "ro", "label"][prop],
                                    "value": val}, ctx._colors)
-        elif idx == 7:
+        elif idx == 8:
             action = menu(ctx.stdscr, "Send / Receive",
                           [("Send subvolume to file", "btrfs send"),
                            ("Receive stream into directory", "btrfs receive"),

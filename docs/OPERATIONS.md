@@ -113,7 +113,7 @@
 | `zfs_send` | snapshot, destination, recursive?, raw?, compressed?, incremental_from? | Send stream | reversible |
 | `zfs_receive` | dataset, source, force? | Receive stream | irreversible? |
 
-### Btrfs (14)
+### Btrfs (20)
 
 | Operation | Arguments | Description | Risk |
 |---|---|---|---|
@@ -121,17 +121,29 @@
 | `btrfs_subvolume_delete` | path | Delete subvolume | **irreversible** |
 | `btrfs_subvolume_snapshot` | source, destination, readonly? | Create snapshot | reversible |
 | `btrfs_subvolume_set_default` | subvolume_id, path | Set default subvolume | reversible |
+| `btrfs_subvolume_list` | path | List subvolumes (read-only) | read-only |
 | `btrfs_filesystem_resize` | path, size? | Resize filesystem | reversible |
+| `btrfs_mkfs` | devices, data_profile?, metadata_profile?, mixed?, force?, label?, nodesize?, sectorsize? | Create filesystem (profiles incl. raid1c3/c4, raid5/6) | **irreversible** |
 | `btrfs_balance` | path, action (start/stop/cancel/status), filters? | Balance | reversible |
 | `btrfs_scrub` | path, action (start/cancel/status), readonly? | Scrub | reversible |
+| `btrfs_device_stats` | path | Per-device error counters (read-only) | read-only |
 | `btrfs_property_set` | path, property, value, force? | Set property | reversible |
 | `btrfs_quota` | path, action (enable/disable/rescan), status? | Quota | reversible |
 | `btrfs_device_add` | path, device, force? | Add device | reversible |
 | `btrfs_device_remove` | path, device | Remove device | reversible |
+| `btrfs_device_replace` | path, old_device, new_device, force? | Replace device in a mounted fs | reversible (cancelable) |
 | `btrfs_device_scan` | device | Scan device | reversible |
-| `btrfs_send` | subvolume, destination, parent?, compressed? | Send stream | reversible |
+| `btrfs_send` | subvolume, destination, parent?, compressed? | Send stream (incremental via parent) | reversible |
 | `btrfs_receive` | destination, source | Receive stream | irreversible? |
 | `btrfs_defragment` | path, recursive?, compress? | Defragment | reversible |
+| `btrfs_restore` | device, destination, all_dev? | Recover files from a damaged fs (reads device only) | read-only on source |
+
+Resumable replication: `btrfs_send`/`btrfs_receive` have no mid-stream
+resume — btrfs-progs streams are atomic. The supported pattern for large or
+interruptible replications is **incremental** send (`parent` argument): each
+run ships only the delta since the parent snapshot, so an interrupted
+replication continues with the next delta, never by resuming a stream.
+(`zfs_send` follows the same model via `incremental_from`.)
 
 ---
 
