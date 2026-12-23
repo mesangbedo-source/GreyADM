@@ -37,13 +37,19 @@ def _zfs_functional() -> bool:
     from yaist.probes.zfs import collect
     return bool(collect().get("available"))
 
+# Backend detection mirrors software._pkg_backend() (a534761 pattern):
+# apt family when python-apt/dpkg-query tooling is present, rpm when only
+# rpm/dnf exists.  Menu labels below adapt to the backend-rendered title.
+_RPM_HOST = shutil.which("dpkg-query") is None and shutil.which("rpm") is not None
+
 SAFE = {
     ("Storage", "Expert Partitioner"): ["Partitions", "LVM", "Software RAID",
                                         "Encryption (LUKS)", "Mounts"],
     ("Storage", "ZFS"): ["Pools", "Datasets"],
     ("Storage", "Btrfs"): ["Filesystems"],
     ("Software", "Software Management"): ["Installed packages", "Repositories"],
-    ("Software", "Software Integrity"): ["Verify APT repo signatures"],
+    ("Software", "Software Integrity"): ["Verify repo GPG config" if _RPM_HOST
+                                         else "Verify APT repo signatures"],
     ("System", "Services"): ["Services", "Timers", "Unit files"],
     ("System", "Bootloader"): ["Boot loader (GRUB)", "Kernel", "EFI boot entries"],
     ("System", "Quick System Info"): ["Full report", "Storage summary"],
@@ -54,7 +60,8 @@ SAFE = {
                                           "List Enrolled MOKs"],
     ("Hardware", "Hardware"): ["Hardware Information", "Disks"],
     ("Virtualisation", "Virtualisation & Containers"): ["Virtual machines (libvirt)"],
-    ("Artificial Intelligence", "Software Updates"): ["APT updates"],
+    ("Artificial Intelligence", "Software Updates"): ["Package updates" if _RPM_HOST
+                                                      else "APT updates"],
     ("Artificial Intelligence", "Kernel Management"): ["Discover kernels"],
     ("Artificial Intelligence", "Dependency Resolution"): ["Report problems"],
     ("Artificial Intelligence", "AI Configuration"): ["Add provider from preset"],

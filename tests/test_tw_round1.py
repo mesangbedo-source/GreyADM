@@ -60,6 +60,11 @@ async def session_app() -> App:
 
 CATS, MODS = registry()
 
+# Backend detection mirrors software._pkg_backend() (a534761 pattern):
+# apt family when python-apt/dpkg-query tooling is present, rpm when only
+# rpm/dnf exists.  Menu labels below adapt to the backend-rendered title.
+_RPM_HOST = shutil.which("dpkg-query") is None and shutil.which("rpm") is not None
+
 # (category, module title, [safe menu labels])
 SAFE = {
     ("Storage", "Expert Partitioner"): ["Partitions", "LVM", "Software RAID",
@@ -68,7 +73,8 @@ SAFE = {
     ("Storage", "Btrfs"): ["Filesystems"],
     ("Software", "Software Management"): ["Installed packages", "Repositories",
                                           "Package holds"],
-    ("Software", "Software Integrity"): ["Verify APT repo signatures"],
+    ("Software", "Software Integrity"): ["Verify repo GPG config" if _RPM_HOST
+                                         else "Verify APT repo signatures"],
     ("System", "Services"): ["Services", "Timers", "Unit files"],
     ("System", "Bootloader"): ["Boot loader (GRUB)", "Kernel", "EFI boot entries",
                                "System information"],
@@ -81,7 +87,8 @@ SAFE = {
                                           "List Pending Enrollments"],
     ("Hardware", "Hardware"): ["Hardware Information", "Disks", "GPU Information"],
     ("Virtualisation", "Virtualisation & Containers"): ["Virtual machines (libvirt)"],
-    ("Artificial Intelligence", "Software Updates"): ["APT updates"],
+    ("Artificial Intelligence", "Software Updates"): ["Package updates" if _RPM_HOST
+                                                      else "APT updates"],
     ("Artificial Intelligence", "Kernel Management"): ["Discover kernels"],
     ("Artificial Intelligence", "Dependency Resolution"): ["Report problems"],
 }
