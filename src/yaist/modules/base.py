@@ -418,13 +418,24 @@ def message_box(stdscr, title: str, lines: list[str], colors_ok: bool = True) ->
         stdscr.erase()
         draw_box(stdscr, 0, 0, h, w, title[:max(0, w - 4)], colors_ok)
         visible = h - 3
+        # width-aware clipping (F45-R03): content window w-6 starting at col
+        # 2 keeps rendered text clear of the truncation edge; overlong lines
+        # end in a visible ellipsis. The w-4 addnstr cut stays as a
+        # last-resort guard.
+        window = max(0, w - 6)
         for i, line in enumerate(lines[scroll:scroll + visible]):
             attr = attr_color(stdscr, colors_ok, 5)
             if any(t in line for t in ("ERROR", "FAILED", "error")):
                 attr = attr_color(stdscr, colors_ok, 3)
             elif "OK" in line or line.strip().startswith("+"):
                 attr = attr_color(stdscr, colors_ok, 2)
-            stdscr.addnstr(1 + i, 2, line[:w - 4], w - 4, attr)
+            if len(line) <= window:
+                shown = line
+            elif window >= 2:
+                shown = line[:window - 1] + "…"
+            else:
+                shown = ""
+            stdscr.addnstr(1 + i, 2, shown[:w - 4], w - 4, attr)
         draw_keyhints(stdscr, [("↑↓", "scroll"), ("PgUp/PgDn", "page"), ("Esc", "close")],
                       colors_ok)
         stdscr.refresh()
