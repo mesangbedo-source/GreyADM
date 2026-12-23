@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -202,12 +203,23 @@ class ReadOnlyFunctionTest(unittest.TestCase):
             app.close()
 
     def test_services_timers_lists_real_timers(self):
-        truth = sh("systemctl list-timers --plain --no-legend | awk '{print $1}'")
-        timers = [t for t in truth.split() if t.endswith(".timer")][:3]
-        if timers:
-            self._check("services", "Timers", timers[:2])
-        else:
+        # Ground truth from the UNIT column of `systemctl list-timers
+        # --plain`.  Positional awk fields are wrong here: the NEXT column
+        # comes first and embeds spaces ("Wed 2026-12-23 09:30:00 EST"),
+        # so field 1 is a date fragment, never a unit name.  Locate the
+        # UNIT column span in the header and slice every row at that offset.
+        lines = sh("systemctl list-timers --plain").splitlines()
+        timers = []
+        if lines and "UNIT" in lines[0]:
+            col = lines[0].index("UNIT")
+            for line in lines[1:]:
+                if len(line) > col:
+                    tok = line[col:].split()
+                    if tok and tok[0].endswith(".timer"):
+                        timers.append(tok[0])
+        if not timers:
             self.skipTest("no timers on host")
+        self._check("services", "Timers", timers[:2])
 
     def test_network_dns_shows_resolv_conf(self):
         content = ""
@@ -301,9 +313,17 @@ class ReadOnlyFunctionTest(unittest.TestCase):
         self._check("sysinfo", "Storage summary", ["/"], min_lines=4)
 
     def test_software_installed_packages_lists_real_packages(self):
-        pkgs = sh("dpkg-query -W -f='${Package}\\n' 2>/dev/null | head -20").split()
+        # Ground truth from the host's package manager: dpkg on the Debian
+        # family, rpm on rpm-based hosts (Fedora).  The view must list real
+        # installed packages on either premise.
+        if shutil.which("dpkg-query"):
+            pkgs = sh("dpkg-query -W -f='${Package}\\n' 2>/dev/null | head -20").split()
+        elif shutil.which("rpm"):
+            pkgs = sh("rpm -qa --qf '%{NAME}\\n' 2>/dev/null | head -20").split()
+        else:
+            pkgs = []
         if not pkgs:
-            self.skipTest("dpkg unavailable")
+            self.skipTest("no dpkg/rpm package ground truth on host")
         self._check("software", "Installed packages", pkgs[:3])
 
     def test_ai_kernel_discover_kernels_is_readonly(self):
