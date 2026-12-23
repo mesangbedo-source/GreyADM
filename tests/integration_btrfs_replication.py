@@ -77,11 +77,30 @@ class BtrfsReplicationIntegration(unittest.TestCase):
             rc, out, _ = _sudo("blkid", dev)
             if rc != 2:
                 raise unittest.SkipTest(f"{dev} carries signatures")
-        # distinct sizes prove they are not the same device
-        rc1, s1, _ = _sudo("blockdev", "--getsize64", SRC)
-        rc2, s2, _ = _sudo("blockdev", "--getsize64", DST)
-        if s1.strip() == s2.strip():
-            raise unittest.SkipTest("source and destination sizes identical")
+        # Distinct-device proof (phase-4 fix, B): equal sizes do NOT imply
+        # the same device — on Fedora the sdc/sdd pair are both 10737418240 B
+        # and the old identical-size skip made this test unrunnable there.
+        # Require distinct stable IDs (realpath + udev serial) instead;
+        # FS-UUID distinctness is asserted in the test body once both
+        # filesystems exist.
+        if os.path.realpath(SRC) == os.path.realpath(DST):
+            raise unittest.SkipTest(
+                "source and destination resolve to the same device")
+
+        def _serial(txt):
+            for line in txt.splitlines():
+                if line.startswith("ID_SERIAL_SHORT="):
+                    return line.split("=", 1)[1]
+            return ""
+
+        s_ser = _serial(_sudo("udevadm", "info", "--query=property",
+                              "--name=" + os.path.realpath(SRC))[1])
+        d_ser = _serial(_sudo("udevadm", "info", "--query=property",
+                              "--name=" + os.path.realpath(DST))[1])
+        if not s_ser or not d_ser or s_ser == d_ser:
+            raise unittest.SkipTest(
+                "source and destination lack distinct udev serials "
+                f"({s_ser!r} vs {d_ser!r})")
         for d in (MNT_SRC, MNT_DST):
             os.makedirs(d, exist_ok=True)
 
@@ -117,6 +136,13 @@ class BtrfsReplicationIntegration(unittest.TestCase):
         self.assertGreater(os.path.getsize(STREAM), 0)
         self.assertEqual(_sudo("mkfs.btrfs", "-f", DST)[0], 0)
         self.assertEqual(_sudo("mount", DST, MNT_DST)[0], 0)
+        # Distinct FS UUIDs (phase-4 fix): the two filesystems are
+        # independent — guards against device aliasing the stable-ID
+        # check cannot see.
+        u_src = _sudo("blkid", "-s", "UUID", "-o", "value", SRC)[1].strip()
+        u_dst = _sudo("blkid", "-s", "UUID", "-o", "value", DST)[1].strip()
+        self.assertTrue(u_src and u_dst and u_src != u_dst,
+                        f"FS UUIDs not distinct: src={u_src} dst={u_dst}")
         _yaist("btrfs_receive", {"source": STREAM, "destination": MNT_DST})
         got = _sudo("sha256sum", f"{MNT_DST}/@snap/payload.bin")[1].split()[0]
         self.assertEqual(got, expect)
