@@ -547,6 +547,30 @@ class GrubCmdTests(unittest.TestCase):
                               "saved_entry=deb"])
 
 
+class GrubRollbackHintTests(unittest.TestCase):
+    """F45-D08: rollback hints name the backend's regeneration tool;
+    the Debian hint stays byte-identical."""
+
+    def test_rollback_hints(self):
+        import os as _os
+        if not _os.path.exists("/etc/default/grub"):
+            self.skipTest("no /etc/default/grub on host")
+        from yaist.core import ops_system
+        with mock.patch.object(ops_system, "_grub_cmd",
+                               return_value=["update-grub"]):
+            p = ops_system.op_grub_default_set({"key": "GRUB_DEFAULT",
+                                                "value": "0"})
+            self.assertEqual(
+                p.rollback_hint,
+                "Restore /etc/default/grub from /var/backups/yaist and "
+                "run update-grub.")
+        with mock.patch.object(
+                ops_system, "_grub_cmd",
+                return_value=["grub2-mkconfig", "-o", "/boot/grub2/grub.cfg"]):
+            p = ops_system.op_grub_default_set({"key": "GRUB_DEFAULT",
+                                                "value": "0"})
+            self.assertIn("grub2-mkconfig", p.rollback_hint)
+
 
 if __name__ == "__main__":
     unittest.main()

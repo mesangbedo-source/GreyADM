@@ -106,6 +106,11 @@ def _grub_cmd() -> list[str]:
     return ["grub-mkconfig", "-o", _grub_boot_dir() + "/grub.cfg"]
 
 
+def _grub_rollback_hint() -> str:
+    return ("Restore /etc/default/grub from /var/backups/yaist and run "
+            + _grub_cmd()[0] + ".")
+
+
 def _grub_lines(old: str) -> list[str]:
     return old.splitlines()
 
@@ -168,7 +173,7 @@ def op_grub_default_set(a):
                     [FileEdit("/etc/default/grub", new, 0o644,
                               description="update GRUB defaults"),
                      Cmd(_grub_cmd())],
-                    rollback_hint="Restore /etc/default/grub from /var/backups/yaist and run update-grub.")
+                    rollback_hint=_grub_rollback_hint())
 
 
 @register("grub_cmdline")
@@ -194,7 +199,7 @@ def op_grub_cmdline(a):
                     [FileEdit("/etc/default/grub", new, 0o644,
                               description="update GRUB kernel command line"),
                      Cmd(_grub_cmd())],
-                    rollback_hint="Restore /etc/default/grub from /var/backups/yaist and run update-grub.")
+                    rollback_hint=_grub_rollback_hint())
 
 
 @register("grub_default_entry")
