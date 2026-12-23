@@ -4,8 +4,9 @@ Adopts the verification approaches of MX Linux's verify-iso-sig and
 checkaptgpg tools (GPL-3.0; idea/command-level adoption, no code copied):
 hash verification of downloaded files (ISOs, kernel tarballs, AppImages,
 packages) against sibling checksum files, GPG signature verification, and
-read-only verification of APT repository release signatures with the
-system keyrings.
+read-only verification of repository signing: APT InRelease/Release
+signatures with the system keyrings (apt hosts) or the repo gpgcheck /
+key-file inventory (rpm hosts).
 """
 from __future__ import annotations
 
@@ -142,12 +143,69 @@ def verify_apt_repos(ctx: ModuleContext) -> list[str]:
     return lines
 
 
+def verify_repo_gpg(repos_glob: str = "/etc/yum.repos.d/*.repo",
+                    conf_path: str = "/etc/dnf/dnf.conf") -> list[str]:
+    """Read-only rpm-host repo GPG inventory (F45-D06): per-repo gpgcheck
+    setting + gpgkey file availability + rpmdb key count.  The apt path
+    (verify_apt_repos) re-verifies InRelease signatures with gpgv instead;
+    rpm repos have no single signed release file to re-check offline."""
+    lines: list[str] = []
+    default_gpgcheck = False
+    try:
+        for ln in open(conf_path, errors="replace"):
+            s = ln.strip()
+            if s.startswith("gpgcheck="):
+                default_gpgcheck = s.split("=", 1)[1].strip() == "1"
+    except OSError:
+        pass
+    rc, out, _ = run(["rpm", "-q", "gpg-pubkey"], timeout=30)
+    nkeys = len([l for l in out.splitlines() if l.strip()]) if rc == 0 else 0
+    lines.append(f"rpmdb GPG keys: {nkeys}")
+    files = sorted(glob.glob(repos_glob))
+    ok = 0
+    for f in files:
+        section, gpgcheck, gpgkey = None, None, None
+        try:
+            for ln in open(f, errors="replace"):
+                s = ln.strip()
+                if s.startswith("[") and s.endswith("]"):
+                    section = s[1:-1]
+                elif s.startswith("gpgcheck=") and section:
+                    gpgcheck = s.split("=", 1)[1].strip()
+                elif s.startswith("gpgkey=") and section:
+                    gpgkey = s.split("=", 1)[1].strip()
+        except OSError:
+            continue
+        if not section:
+            continue
+        enabled = (gpgcheck == "1") if gpgcheck is not None else default_gpgcheck
+        key_state = "no gpgkey"
+        if gpgkey and gpgkey.startswith("file://"):
+            key_state = ("key present" if os.path.exists(gpgkey[7:])
+                         else "KEY FILE MISSING")
+        elif gpgkey:
+            key_state = "remote key URL"
+        if enabled and key_state != "KEY FILE MISSING":
+            verdict = "OK"
+            ok += 1
+        else:
+            verdict = "UNVERIFIED"
+        lines.append(f"{verdict}: [{section}] "
+                     f"gpgcheck={'on' if enabled else 'off'}, {key_state}")
+    lines.append(f"summary: {ok}/{len(files)} repos enforce gpgcheck "
+                 "with an available key")
+    return lines
+
+
 def run_integrity(ctx: ModuleContext) -> None:
     colors_ok = ctx._colors
+    from yaist.modules import software as _pkgmod
+    rpm = _pkgmod._pkg_backend() == "rpm"
     while True:
         items = [("Verify file hash", "ISO/tarball/AppImage/package"),
                  ("Verify GPG signature", "file + .asc/.sig"),
-                 ("Verify APT repo signatures", "read-only, keyrings"),
+                 ("Verify repo GPG config" if rpm else "Verify APT repo signatures",
+                  "read-only, yum.repos.d" if rpm else "read-only, keyrings"),
                  ("Back", "")]
         idx = menu(ctx.stdscr, "Software Integrity", items, colors_ok)
         if idx in (-1, len(items) - 1):
@@ -179,8 +237,12 @@ def run_integrity(ctx: ModuleContext) -> None:
             ok, lines = verify_signature(path)
             message_box(ctx.stdscr, "Verify signature", lines, colors_ok)
         elif idx == 2:
-            message_box(ctx.stdscr, "APT repository signatures",
-                        verify_apt_repos(ctx), colors_ok)
+            if rpm:
+                message_box(ctx.stdscr, "Repository GPG configuration",
+                            verify_repo_gpg(), colors_ok)
+            else:
+                message_box(ctx.stdscr, "APT repository signatures",
+                            verify_apt_repos(ctx), colors_ok)
 
 
 register_module("integrity", "Software", "Software Integrity",

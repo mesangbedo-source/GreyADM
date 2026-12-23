@@ -440,6 +440,63 @@ class DnfProxyTests(unittest.TestCase):
             self.assertEqual(software._op_for("apt_proxy_set"), "apt_proxy_set")
 
 
+class RepoGpgIntegrityTests(unittest.TestCase):
+    """verify_repo_gpg (F45-D06): read-only rpm-host repo GPG inventory
+    with injectable paths; the apt path stays byte-identical."""
+
+    def _fixture(self, td, repos, conf="gpgcheck=0\n"):
+        import tempfile
+        d = os.path.join(td, "repos")
+        os.makedirs(d, exist_ok=True)
+        paths = []
+        for name, content in repos.items():
+            p = os.path.join(d, name)
+            open(p, "w").write(content)
+            paths.append(p)
+        cpath = os.path.join(td, "dnf.conf")
+        open(cpath, "w").write(conf)
+        return os.path.join(d, "*.repo"), cpath
+
+    def test_gpgcheck_on_with_key(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            key = os.path.join(td, "RPM-GPG-KEY-TEST")
+            open(key, "w").write("fake")
+            g, c = self._fixture(td, {"test.repo":
+                "[test]\ngpgcheck=1\ngpgkey=file://" + key + "\n"})
+            from yaist.modules.integrity import verify_repo_gpg
+            lines = verify_repo_gpg(repos_glob=g, conf_path=c)
+            self.assertTrue(any(l.startswith("OK: [test]") and
+                                "gpgcheck=on" in l and "key present" in l
+                                for l in lines), lines)
+            self.assertTrue(any(l.startswith("summary: 1/1") for l in lines),
+                            lines)
+
+    def test_gpgcheck_off_and_missing_key(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            g, c = self._fixture(td, {
+                "off.repo": "[off]\ngpgcheck=0\n",
+                "nokey.repo": "[nokey]\ngpgcheck=1\ngpgkey=file:///nonexistent-yaist-key\n",
+            })
+            from yaist.modules.integrity import verify_repo_gpg
+            lines = verify_repo_gpg(repos_glob=g, conf_path=c)
+            self.assertTrue(any(l.startswith("UNVERIFIED: [off]") and
+                                "gpgcheck=off" in l for l in lines), lines)
+            self.assertTrue(any("KEY FILE MISSING" in l for l in lines), lines)
+            self.assertTrue(any(l.startswith("summary: 0/2") for l in lines),
+                            lines)
+
+    def test_default_gpgcheck_from_conf(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            g, c = self._fixture(td, {"d.repo": "[d]\n"}, conf="gpgcheck=1\n")
+            from yaist.modules.integrity import verify_repo_gpg
+            lines = verify_repo_gpg(repos_glob=g, conf_path=c)
+            self.assertTrue(any(l.startswith("OK: [d]") and
+                                "gpgcheck=on" in l for l in lines), lines)
+
+
 
 if __name__ == "__main__":
     unittest.main()
