@@ -92,6 +92,34 @@ class YaiST:
         self.child.send(data)
         return self._pump(wait)
 
+    def settle_flow(self, cap: float = 30.0, silence: float = 1.0) -> None:
+        """Synchronise after a menu selection: wait for the flow's FIRST
+        output burst, then a short quiet tail, so navigation keys are never
+        queued behind a running flow.  Variable-duration host commands run
+        silently first (measured on this host: dnf check + versionlock =
+        ~9 s of zero output before the result burst; phase-4 pe key1
+        finding — a fixed-wait Esc burst gets consumed as [Esc/q]quit)."""
+        end = time.monotonic() + cap
+        last = time.monotonic()
+        got = False
+        while time.monotonic() < end:
+            try:
+                data = self.child.read_nonblocking(size=65536, timeout=0.15)
+            except pexpect.TIMEOUT:
+                data = b""
+            except pexpect.EOF:
+                break
+            if data:
+                got = True
+                last = time.monotonic()
+                self.buf += data
+                try:
+                    self._stream.feed(data)
+                except Exception:
+                    pass
+            elif got and time.monotonic() - last >= silence:
+                break
+
     def expect_text(self, text: str, timeout: float = 20.0) -> bool:
         end = time.monotonic() + timeout
         while time.monotonic() < end:

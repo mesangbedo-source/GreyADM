@@ -150,7 +150,11 @@ def test_module_functions(app, key):
             if app.selected_label() == item:
                 break
             app.send(b"\x1b[B", wait=0.4)
-        app.send(b"\r", wait=1.0)
+        app.send(b"\r", wait=0.05)
+        # Let variable-duration host commands (dnf check, repoquery, ...)
+        # finish rendering before navigating: first-burst-then-quiet sync,
+        # so no keys queue behind the flow (phase-4 key1 finding).
+        app.settle_flow()
         assert app.alive, f"{title}/{item} killed the app"
         assert app.text.strip(), f"{title}/{item} rendered nothing"
         app.back_to_centre()
