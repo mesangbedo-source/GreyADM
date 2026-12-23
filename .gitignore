@@ -3,4 +3,5 @@ ref/mxlinux/
 __pycache__/
 *.pyc
 build/deb/
+build/rpm/
 .venv/

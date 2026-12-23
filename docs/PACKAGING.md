@@ -32,25 +32,28 @@ sudo dpkg -i yaist_0.3.1_all.deb
 ## RPM (Fedora 45 via rootless Podman)
 
 ```sh
-mkdir -p /tmp/stage/yaist-0.3.0
-cp -a src /tmp/stage/yaist-0.3.0/
-cp packaging/rpm/yaist.spec /tmp/stage/yaist-0.3.0/
-tar czf /tmp/yaist-0.3.0.tar.gz -C /tmp/stage yaist-0.3.0
-mkdir -p build/rpm
-podman run --rm -v /tmp/yaist-0.3.0.tar.gz:/tmp/st.tar.gz:Z \
-    -v $PWD/build/rpm:/out:Z registry.fedoraproject.org/fedora:45 \
-    bash -c "dnf install -y rpm-build tar && \
-      rpmbuild -tb /tmp/st.tar.gz --define '_topdir /tmp/rb' && \
-      cp /tmp/rb/RPMS/noarch/*.rpm /tmp/rb/SRPMS/*.rpm /out/"
+bash packaging/build-rpm.sh 0.4.4   # -> build/rpm/yaist-0.4.4-1*.rpm (+ .src.rpm)
 ```
 
+- Source tree is staged with `git archive HEAD src/` (tracked files only —
+  no venv, `__pycache__`, QA artifacts, screenshots, `legacy/` or packaged
+  binaries), with `packaging/rpm/yaist.spec` added at the tarball top level.
+- On the yaistDebian/fedora VM direct egress is blocked: the script routes
+  the image pull and the in-container `dnf` through the SOCKS5 proxy on the
+  libvirt host bridge (`YAIST_RPM_PROXY`, default
+  `socks5h://192.168.122.1:8891`; empty disables). Verified working:
+  `HTTPS_PROXY=socks5h://... podman pull registry.fedoraproject.org/fedora:45`
+  and `dnf --setopt=proxy=socks5h://... install rpm-build tar` inside the
+  container (plain `socks5://`/`socks5h://` env vars are honoured by
+  podman/containers-image directly — no containers.conf change needed).
 - `BuildArch: noarch` — the app is pure Python; no compiled components.
   (The task example showed `x86_64`; the actual architecture of a
   pure-Python RPM is noarch.)
 - `License: LicenseRef-Project-License-Undeclared` — the repository has
   no LICENSE file; no license is claimed on the project's behalf.
   Adding a LICENSE is recommended before wider distribution.
-- No sudoers rule in the RPM (Fedora users run `sudo yast`).
+- No sudoers rule in the RPM (Fedora users run `sudo yast`); no scriptlets
+  (matches the historical 0.4.0 fc45 build).
 - Fedora build dependencies are installed only inside the container;
   nothing is installed on the host.
 
