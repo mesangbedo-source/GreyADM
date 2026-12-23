@@ -665,18 +665,32 @@ def op_mdadm_replace(a):
     fail -> remove -> add: the old member leaves the array, the new
     device is added and rebuilds as a promoted spare.  PRECONDITION:
     `old` must be an ACTIVE member — `--fail` refuses an already-failed
-    device; for that case use mdadm_remove + mdadm_add."""
+    device; for that case use mdadm_remove + mdadm_add.
+
+    Same-disk members are supported (single-disk multi-partition RAID,
+    QA-D8): the removed member is passed as `member_sibling`, so the
+    guard waives the MD-member-parent-disk protection for the sibling
+    partition — OS disks, mounted/swap targets and whole-disk ops stay
+    refused.
+
+    The `--remove` step carries a bounded EBUSY retry (QA-D8 addendum):
+    the kernel's fail→remove transition is racy (intermittent transient
+    "Device or resource busy", quantified by QA); the step retries a few
+    times ~1 s apart on that condition ONLY — every other error fails
+    immediately and is never masked."""
     dev = v_diskid(v_req(a, "device"))
     old = v_diskid(v_req(a, "old"))
     new = v_diskid(v_req(a, "new"))
     if old == new:
         raise ValidationError("old and new device must differ")
-    storage_safety.assert_destructive_safe(new, "mdadm replace")
+    storage_safety.assert_destructive_safe(new, "mdadm replace",
+                                           member_sibling=old)
     return Prepared("mdadm_replace", a,
                     f"Replace member {old} of {dev} with {new} "
                     f"(fail -> remove -> add, rebuilds)",
                     [Cmd(["mdadm", "--fail", dev, old]),
-                     Cmd(["mdadm", "--remove", dev, old]),
+                     Cmd(["mdadm", "--remove", dev, old],
+                         retry_busy=3, retry_delay=1.0),
                      Cmd(["mdadm", "--add", dev, new])],
                     warnings=["Removes a member from the array; on "
                               "non-redundant levels (linear, raid0) that "

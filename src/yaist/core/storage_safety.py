@@ -15,6 +15,12 @@ unavailable it contributes nothing to the protected set rather than raising.
 The guards are used by destructive storage operations (defense in depth with
 the TUI) so that an OS disk or a busy device is refused even when the caller
 only checked "is it mounted".
+
+One deliberate exemption (QA-D8): mdadm member replacement may swap
+partitions of the same non-OS disk — single-disk multi-partition RAID is a
+supported target.  ``assert_destructive_safe(member_sibling=...)`` waives
+the MD-member-parent-disk protection only for that tightly scoped case;
+OS disks, mounted/swap parents and whole-disk targets stay refused.
 """
 from __future__ import annotations
 
@@ -271,11 +277,52 @@ def in_use(name: str) -> str:
     return ""
 
 
-def assert_destructive_safe(dev: str, op: str = "operation") -> None:
+def _md_member_same_disk_swap(dev: str, sibling: str) -> bool:
+    """QA-D8 exemption predicate for mdadm member replacement.
+
+    True only when ALL of these hold:
+    * `dev` and `sibling` resolve to genuine partitions (never whole disks);
+    * they share the same whole-disk parent;
+    * that parent is not an OS/boot disk;
+    * the parent backs no mounted device and no swap device;
+    * `sibling` is itself an active MD member — the very membership that
+      puts the parent disk on the protected list is what gets waived.
+
+    Everything else (whole-disk targets, OS disks, mounted/swap parents,
+    cross-disk swaps, non-member siblings) stays refused.
+    """
+    dn = _strip_dev(_resolve(dev)) or (dev or "").rsplit("/", 1)[-1]
+    sn = _strip_dev(_resolve(sibling)) or (sibling or "").rsplit("/", 1)[-1]
+    if not dn or not sn or dn == sn:
+        return False
+    if not is_partition(dn) or not is_partition(sn):
+        return False
+    pd = parent_disk(dn)
+    if not pd or pd != parent_disk(sn):
+        return False
+    if pd in os_disks():
+        return False
+    for source in list(mounted_devices()) + list(swap_devices()):
+        base = _strip_dev(source)
+        if base and parent_disk(base) == pd:
+            return False
+    return f"/dev/{sn}" in _md_member_devices()
+
+
+def assert_destructive_safe(dev: str, op: str = "operation",
+                            member_sibling: str | None = None) -> None:
     """Raise ValidationError if `dev` is protected or actively in use.
 
     Used before any destructive storage operation (mklabel, mkpart, rm,
     wipefs, mkfs, pvcreate, mdadm, luks format, ...).
+
+    `member_sibling` (QA-D8) is for mdadm member replacement only: the
+    device being removed.  When `dev` and the sibling are partitions of the
+    same whole disk that is not an OS/boot disk, backs no mounted or swap
+    device, and the sibling is the active MD member, the parent-disk
+    protection is waived for `dev` (single-disk multi-partition RAID).
+    All other refusals — in-use devices, OS disks, whole-disk targets —
+    stand.
     """
     if not dev or not dev.startswith("/dev/"):
         return
@@ -287,6 +334,8 @@ def assert_destructive_safe(dev: str, op: str = "operation") -> None:
         raise ValidationError(
             f"refusing {op} on {dev}: device is {reason}")
     if is_protected(n):
+        if member_sibling and _md_member_same_disk_swap(n, member_sibling):
+            return
         why = "operating-system/boot disk" if is_os_disk(n) else "protected disk"
         raise ValidationError(
             f"refusing {op} on {dev}: {dev} is on the {why}; "

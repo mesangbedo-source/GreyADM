@@ -62,9 +62,14 @@
 | `mdadm_add` | device, member | Add member | reversible |
 | `mdadm_fail` | device, member | Mark member failed | reversible |
 | `mdadm_remove` | device, member | Remove member | reversible |
-| `mdadm_replace` | device, old, new | Replace member (fail → remove → add; `old` must be ACTIVE) | reversible |
+| `mdadm_replace` | device, old, new | Replace member (fail → remove → add; `old` must be ACTIVE; same-disk partitions supported) | reversible |
 | `mdadm_grow` | device, raid_devices, devices? | Grow array | reversible |
 | `mdadm_zero_superblock` | device | Erase superblock | **irreversible** |
+
+The internal `--remove` step of `mdadm_replace` retries a bounded number
+of times (~1 s apart) on transient "Device or resource busy" only — the
+kernel's fail→remove transition is racy (intermittent, quantified by
+QA); every other error fails immediately and is never masked.
 
 ### LUKS (7)
 

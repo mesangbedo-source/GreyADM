@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -202,6 +203,31 @@ class MdOpTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             _prep("mdadm_replace", {"device": "/dev/md0", "old": "/dev/sdc1",
                                     "new": "/dev/disk/by-id/ata-YAISTEST2"})
+
+    def test_mdadm_replace_wires_sibling_for_same_disk_exemption(self):
+        # QA-D8: the guard must receive the removed member so replacing a
+        # partition with a sibling partition of the same (non-OS) disk is
+        # not refused by the parent-disk rule.
+        from yaist.core import storage_safety
+        with mock.patch.object(storage_safety, "assert_destructive_safe") as m:
+            _prep("mdadm_replace", {"device": "/dev/md0",
+                                    "old": "/dev/disk/by-id/ata-YAISTEST1-part1",
+                                    "new": "/dev/disk/by-id/ata-YAISTEST1-part2"})
+        m.assert_called_once_with("/dev/disk/by-id/ata-YAISTEST1-part2",
+                                  "mdadm replace",
+                                  member_sibling="/dev/disk/by-id/ata-YAISTEST1-part1")
+
+    def test_mdadm_replace_remove_step_retries_busy_only(self):
+        # QA-D8 addendum: only the --remove step carries the bounded
+        # EBUSY retry (kernel md fail->remove race); fail/add do not.
+        p = _prep("mdadm_replace", {"device": "/dev/md0",
+                                    "old": "/dev/disk/by-id/ata-YAISTEST1-part1",
+                                    "new": "/dev/disk/by-id/ata-YAISTEST2"})
+        fail, remove, add = p.actions
+        self.assertEqual(fail.retry_busy, 0)
+        self.assertEqual(remove.retry_busy, 3)
+        self.assertEqual(remove.retry_delay, 1.0)
+        self.assertEqual(add.retry_busy, 0)
 
 
 class TraversalGuardTests(unittest.TestCase):

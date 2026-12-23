@@ -46,6 +46,20 @@ QA acceptance defects (docs/DEFECT-REGISTER.md):
   passes the real `mdadm --detail --export` key=value pairs through
   verbatim, and the renderer derives state from mdstat (`degraded`
   when a member is marked failed).
+- QA-D8 (HIGH): `assert_destructive_safe`'s parent-disk rule refused
+  same-disk partition member replacement — single-disk multi-partition
+  RAID is a supported target. `mdadm_replace` now passes the removed
+  member as `member_sibling`; the guard waives the MD-member-parent
+  protection only when both targets are partitions of the same disk,
+  that disk is not an OS/boot disk, backs no mounted or swap device,
+  and the sibling is the active member. OS disks, mounted/swap targets
+  and whole-disk operations stay refused; `v_diskid` hard rule intact.
+- QA-D8 addendum: the `mdadm_replace` internal `--remove` step retries
+  a bounded number of times (~1 s apart) on transient "Device or
+  resource busy" only — the kernel's md fail→remove transition is
+  racy (intermittent, quantified by QA). `Cmd` gained `retry_busy` /
+  `retry_delay` fields, implemented in the helper's `_run_cmd`; every
+  other error fails immediately and is never masked.
 
 ### Tests
 

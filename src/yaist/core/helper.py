@@ -106,8 +106,15 @@ def _audit_test() -> bool:
         return False
 
 
-def _run_cmd(c: Cmd) -> tuple[bool, str, str]:
-    """Run one command; return (ok, stderr, stdout).
+def _is_busy_error(err: str) -> bool:
+    """QA-D8 addendum: transient EBUSY-class condition only —
+    "Device or resource busy" / "EBUSY".  Other failures are never retried."""
+    e = (err or "").lower()
+    return "resource busy" in e or "ebusy" in e
+
+
+def _run_cmd_once(c: Cmd) -> tuple[bool, str, str]:
+    """Run one command exactly once; return (ok, stderr, stdout).
 
     stdout is captured (truncated) so read-only operations can return data
     to the UI; when the command redirects to stdout_file, p.stdout is None
@@ -145,6 +152,25 @@ def _run_cmd(c: Cmd) -> tuple[bool, str, str]:
                 pass
         if c.stdout_file and not stdout.closed:
             stdout.close()
+
+
+def _run_cmd(c: Cmd) -> tuple[bool, str, str]:
+    """Run one command with its bounded EBUSY retry; (ok, stderr, stdout).
+
+    When ``c.retry_busy > 0`` the command is re-attempted up to that many
+    extra times — but ONLY on transient EBUSY-class errors ("Device or
+    resource busy"), waiting ``c.retry_delay`` seconds between attempts
+    (QA-D8 addendum: the kernel's md fail→remove transition is racy).
+    Any other failure, and the final attempt's busy failure, is returned
+    as-is: retries never mask real errors.
+    """
+    attempts = 1 + max(0, int(c.retry_busy))
+    for i in range(attempts):
+        ok, err, out = _run_cmd_once(c)
+        if ok or i == attempts - 1 or not _is_busy_error(err):
+            return ok, err, out
+        time.sleep(c.retry_delay)
+    return ok, err, out  # unreachable; keeps linters happy
 
 
 def _run_pipeline(pl: Pipeline) -> tuple[bool, str, str]:

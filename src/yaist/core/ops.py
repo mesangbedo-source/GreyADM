@@ -24,6 +24,11 @@ class Cmd:
     env: dict | None = None
     stdout_file: str | None = None
     append: bool = False
+    # Bounded retry (QA-D8 addendum): extra attempts on transient
+    # EBUSY-class errors ONLY ("Device or resource busy"); any other
+    # failure is returned immediately.  Implemented in helper._run_cmd.
+    retry_busy: int = 0
+    retry_delay: float = 1.0
 
 
 @dataclass

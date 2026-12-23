@@ -110,6 +110,83 @@ class ProtectionLogicTests(unittest.TestCase):
             ss.assert_destructive_safe("", "mkfs")            # no raise
 
 
+class SameDiskMemberSwapTests(unittest.TestCase):
+    """QA-D8: mdadm member replacement may swap partitions of the SAME
+    experimental disk (single-disk multi-partition RAID); the parent-disk
+    rule must not block it, while OS disks / mounted / swap / whole-disk
+    targets stay refused."""
+
+    def _patch(self, *, mounted=(), swap=(), md=(), os_disks=()):
+        import re as _re
+
+        def pd(name):  # "sdb1" -> "sdb"; whole disks map to themselves
+            n = ss._strip_dev(name) or name
+            return _re.sub(r"\d+$", "", n)
+
+        return mock.patch.multiple(
+            ss,
+            parent_disk=pd,
+            is_partition=lambda name: (ss._strip_dev(name) or name) != pd(name),
+            mounted_devices=lambda: set(mounted),
+            swap_devices=lambda: set(swap),
+            _md_member_devices=lambda: set(md),
+            os_disks=lambda: set(os_disks),
+            _dm_slaves=lambda: set(),
+        )
+
+    def test_same_disk_partition_replace_allowed(self):
+        with self._patch(md=["/dev/sdb1"], os_disks=["sda"]):
+            # sdb1 is an MD member -> sdb is a protected parent; replacing
+            # it with free sibling sdb2 must NOT be refused (QA-D8).
+            ss.assert_destructive_safe("/dev/sdb2", "mdadm replace",
+                                       member_sibling="/dev/sdb1")
+
+    def test_os_disk_sibling_still_refused(self):
+        with self._patch(mounted=["/dev/sda2"], md=["/dev/sda1"],
+                         os_disks=["sda"]):
+            with self.assertRaises(ValidationError):
+                ss.assert_destructive_safe("/dev/sda2", "mdadm replace",
+                                           member_sibling="/dev/sda1")
+
+    def test_mounted_target_still_refused(self):
+        with self._patch(mounted=["/dev/sdb2"], md=["/dev/sdb1"]):
+            with self.assertRaises(ValidationError) as ctx:
+                ss.assert_destructive_safe("/dev/sdb2", "mdadm replace",
+                                           member_sibling="/dev/sdb1")
+            self.assertIn("mounted", str(ctx.exception))
+
+    def test_whole_disk_on_protected_parent_still_refused(self):
+        with self._patch(md=["/dev/sdb1"]):
+            with self.assertRaises(ValidationError):
+                ss.assert_destructive_safe("/dev/sdb", "mdadm replace",
+                                           member_sibling="/dev/sdb1")
+
+    def test_sibling_on_other_disk_refused(self):
+        with self._patch(md=["/dev/sdb1", "/dev/sdc1"]):
+            with self.assertRaises(ValidationError):
+                ss.assert_destructive_safe("/dev/sdb2", "mdadm replace",
+                                           member_sibling="/dev/sdc1")
+
+    def test_sibling_not_an_md_member_refused(self):
+        with self._patch(md=["/dev/sdb1"]):
+            # sdb3 is free (not the member) -> the waiver does not apply;
+            # sdb2 is still protected via sdb1's parent-disk rule.
+            with self.assertRaises(ValidationError):
+                ss.assert_destructive_safe("/dev/sdb2", "mdadm replace",
+                                           member_sibling="/dev/sdb3")
+
+    def test_mounted_sibling_parent_still_refused(self):
+        with self._patch(mounted=["/dev/sdb3"], md=["/dev/sdb1"]):
+            with self.assertRaises(ValidationError):
+                ss.assert_destructive_safe("/dev/sdb2", "mdadm replace",
+                                           member_sibling="/dev/sdb1")
+
+    def test_no_sibling_keeps_old_behaviour(self):
+        with self._patch(md=["/dev/sdb1"]):
+            with self.assertRaises(ValidationError):
+                ss.assert_destructive_safe("/dev/sdb2", "mkfs")
+
+
 class LiveHostTests(unittest.TestCase):
     """VM-specific: the running OS disk must be protected, data disks free."""
 

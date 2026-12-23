@@ -105,5 +105,76 @@ class ExecuteStepStdoutTests(unittest.TestCase):
             self.assertNotIn("stdout", results[0])
 
 
+class RetryTests(unittest.TestCase):
+    """QA-D8 addendum: bounded retry on transient EBUSY errors only."""
+
+    def _counter_cmd(self, path: str, fail_times: int,
+                     msg: str = "Device or resource busy",
+                     retry_busy: int = 3) -> Cmd:
+        """sh script that fails `fail_times` times (counting via a file),
+        then succeeds — attempts are observable through the counter."""
+        script = (
+            f"n=$(cat {path} 2>/dev/null || echo 0); n=$((n+1)); echo $n > {path}; "
+            f'if [ "$n" -le {fail_times} ]; then echo "{msg}" >&2; exit 1; fi; '
+            "echo done"
+        )
+        return Cmd(["sh", "-c", script], retry_busy=retry_busy,
+                   retry_delay=0.01)
+
+    def test_busy_then_success(self):
+        with tempfile.NamedTemporaryFile("r+", suffix=".cnt", delete=False) as f:
+            path = f.name
+        try:
+            ok, err, out = helper._run_cmd(self._counter_cmd(path, 2))
+            self.assertTrue(ok, err)
+            self.assertIn("done", out)
+            with open(path) as fh:
+                self.assertEqual(fh.read().strip(), "3")  # initial + 2 retries
+        finally:
+            os.unlink(path)
+
+    def test_busy_exhausted_returns_last_error(self):
+        with tempfile.NamedTemporaryFile("r+", suffix=".cnt", delete=False) as f:
+            path = f.name
+        try:
+            ok, err, _ = helper._run_cmd(
+                self._counter_cmd(path, 99, retry_busy=2))
+            self.assertFalse(ok)
+            self.assertIn("Device or resource busy", err)
+            with open(path) as fh:
+                self.assertEqual(fh.read().strip(), "3")  # 1 + 2, never more
+        finally:
+            os.unlink(path)
+
+    def test_non_busy_error_fails_immediately(self):
+        with tempfile.NamedTemporaryFile("r+", suffix=".cnt", delete=False) as f:
+            path = f.name
+        try:
+            ok, err, _ = helper._run_cmd(
+                self._counter_cmd(path, 99, msg="Permission denied",
+                                  retry_busy=5))
+            self.assertFalse(ok)
+            self.assertIn("Permission denied", err)
+            with open(path) as fh:
+                self.assertEqual(fh.read().strip(), "1")  # no retry at all
+        finally:
+            os.unlink(path)
+
+    def test_default_cmds_never_retry(self):
+        # retry_busy defaults to 0: a failing command runs exactly once
+        with tempfile.NamedTemporaryFile("r+", suffix=".cnt", delete=False) as f:
+            path = f.name
+        try:
+            script = (f"n=$(cat {path} 2>/dev/null || echo 0); n=$((n+1)); "
+                      f'echo $n > {path}; '
+                      f'echo "Device or resource busy" >&2; exit 1')
+            ok, _, _ = helper._run_cmd(Cmd(["sh", "-c", script]))
+            self.assertFalse(ok)
+            with open(path) as fh:
+                self.assertEqual(fh.read().strip(), "1")
+        finally:
+            os.unlink(path)
+
+
 if __name__ == "__main__":
     unittest.main()
