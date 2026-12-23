@@ -23,6 +23,22 @@ def _apt_cache(ctx: ModuleContext):
         return None
 
 
+def _pkg_backend() -> str:
+    """Package backend of this host: 'apt' (python-apt or dpkg-query),
+    'rpm' (rpm/dnf), or 'none'.  Selection mirrors the dpkg-query
+    fallback pattern: by available tooling, never by hardcoded distro."""
+    try:
+        import apt  # noqa: F401
+        return "apt"
+    except ImportError:
+        pass
+    if have("dpkg-query"):
+        return "apt"
+    if have("rpm"):
+        return "rpm"
+    return "none"
+
+
 def _section(pkg) -> str:
     """Package section. Current python-apt exposes it on the candidate
     version, not on Package itself; candidate may be None."""
@@ -41,8 +57,46 @@ def _candidate(pkg):
         return None
 
 
+def _rpm_packages(ctx: ModuleContext, mode: str):
+    """Package listing on rpm hosts (F45-D02): rpm -qa for the installed
+    set, dnf repoquery for the available set.  Same control-character
+    framing as the dpkg-query path (argv cannot carry NUL; 0x01/0x02)."""
+    cols = [("name", 24), ("version", 16), ("status", 12), ("section", 20)]
+    rows = []
+    if mode in ("installed", "all"):
+        fmt = "%{NAME}\x01%{VERSION}-%{RELEASE}\x01%{GROUP}\x02"
+        rc, out, err = run(["rpm", "-qa", "--qf", fmt])
+        if rc != 0:
+            return [], [], "rpm -qa failed: " + err
+        for rec in out.split("\x02"):
+            fields = rec.split("\x01")
+            if len(fields) < 2 or not fields[0]:
+                continue
+            section = fields[2] if len(fields) > 2 else ""
+            # Fedora leaves GROUP "Unspecified" for nearly everything.
+            rows.append([fields[0], fields[1], "installed",
+                         "" if section == "Unspecified" else section])
+    if mode in ("available", "all"):
+        if not have("dnf"):
+            return [], [], ("dnf not available: cannot list available "
+                            "packages on this rpm host")
+        qfmt = "%{name}\x01%{version}-%{release}\x02"
+        rc, out, err = run(["dnf", "repoquery", "--available", "-q",
+                            "--qf", qfmt], timeout=120)
+        if rc != 0:
+            return [], [], "dnf repoquery failed: " + err
+        for rec in out.split("\x02"):
+            fields = rec.split("\x01")
+            if len(fields) < 2 or not fields[0]:
+                continue
+            rows.append([fields[0], fields[1], "available", ""])
+    return cols, rows, ""
+
+
 def _packages(ctx: ModuleContext, mode: str = "installed"):
-    """Return (cols, rows, err) for package list. mode: installed|available|all."""
+    """Return (cols, rows, err) for package list. mode: installed|available|all.
+    Backend selected by available tooling, mirroring the dpkg-query
+    fallback: python-apt, then dpkg-query, then rpm/dnf (F45-D02)."""
     cache = _apt_cache(ctx)
     if cache is not None:
         cols = [("name", 24), ("version", 16), ("status", 12), ("section", 20)]
@@ -60,28 +114,32 @@ def _packages(ctx: ModuleContext, mode: str = "installed"):
                          "installed" if pkg.is_installed else "available",
                          _section(pkg)])
         return cols, rows, ""
-    # fallback: dpkg-query (always present when dpkg is).  Real control
-    # characters are passed through argv, never via a shell.  The record
-    # separator must be non-null: subprocess argv cannot carry a NUL byte
-    # (ValueError: embedded null byte), so use 0x02 (STX) not 0x00.
-    fmt = "${Package}\x01${Version}\x01${Status}\x02"
-    rc, out, err = run(["dpkg-query", "-W", "-f=" + fmt])
-    if rc != 0:
-        return [], [], "dpkg-query failed: " + err
-    cols = [("name", 24), ("version", 16), ("status", 12), ("section", 20)]
-    rows = []
-    for rec in out.split("\x02"):
-        fields = rec.split("\x01")
-        if len(fields) < 3:
-            continue
-        installed = fields[2].startswith("install ok installed")
-        if mode == "installed" and not installed:
-            continue
-        if mode == "available" and installed:
-            continue
-        rows.append([fields[0], fields[1],
-                     "installed" if installed else fields[2].strip(), ""])
-    return cols, rows, ""
+    if have("dpkg-query"):
+        # fallback: dpkg-query (always present when dpkg is).  Real control
+        # characters are passed through argv, never via a shell.  The record
+        # separator must be non-null: subprocess argv cannot carry a NUL byte
+        # (ValueError: embedded null byte), so use 0x02 (STX) not 0x00.
+        fmt = "${Package}\x01${Version}\x01${Status}\x02"
+        rc, out, err = run(["dpkg-query", "-W", "-f=" + fmt])
+        if rc != 0:
+            return [], [], "dpkg-query failed: " + err
+        cols = [("name", 24), ("version", 16), ("status", 12), ("section", 20)]
+        rows = []
+        for rec in out.split("\x02"):
+            fields = rec.split("\x01")
+            if len(fields) < 3:
+                continue
+            installed = fields[2].startswith("install ok installed")
+            if mode == "installed" and not installed:
+                continue
+            if mode == "available" and installed:
+                continue
+            rows.append([fields[0], fields[1],
+                         "installed" if installed else fields[2].strip(), ""])
+        return cols, rows, ""
+    if have("rpm"):
+        return _rpm_packages(ctx, mode)
+    return [], [], "no package backend on this host (apt/dpkg/rpm not found)"
 
 
 def _pkg_detail(ctx: ModuleContext, name: str) -> None:
@@ -97,9 +155,24 @@ def _pkg_detail(ctx: ModuleContext, name: str) -> None:
             message_box(ctx.stdscr, f"Package {name}", lines, ctx._colors)
         except Exception as e:
             message_box(ctx.stdscr, "Package detail", [f"error: {e}"], ctx._colors)
-    else:
+    elif have("apt-cache"):
         rc, out, err = run(["apt-cache", "show", name])
         message_box(ctx.stdscr, f"Package {name}", out.splitlines() or [err], ctx._colors)
+    else:
+        # rpm host: installed metadata from the rpmdb, else dnf repo
+        # metadata for packages that are not installed (F45-D02).
+        rc, out, err = run(["rpm", "-qi", name])
+        if rc == 0:
+            lines = out.splitlines()
+        else:
+            lines = []
+            if have("dnf"):
+                rc, out, err = run(["dnf", "info", name], timeout=60)
+                if rc == 0:
+                    lines = out.splitlines()
+        if not lines:
+            lines = [f"no package information for {name}", (err or "").strip()]
+        message_box(ctx.stdscr, f"Package {name}", lines, ctx._colors)
 
 
 def _repo_list(ctx: ModuleContext) -> list[dict]:
@@ -274,6 +347,15 @@ def run_software(ctx: ModuleContext) -> None:
                               [(r[0], r[1]) for r in rows], colors_ok)
             if sel >= 0:
                 _pkg_detail(ctx, rows[sel][0])
+                if _pkg_backend() != "apt":
+                    # The ops backend implements package actions for APT
+                    # only; do not offer actions that cannot run here.
+                    message_box(ctx.stdscr, "Action",
+                                ["package actions (remove/purge/hold/unhold)",
+                                 "are implemented for APT hosts only;",
+                                 "this host uses the rpm backend."],
+                                colors_ok)
+                    continue
                 action = menu(ctx.stdscr, "Action",
                               [("Remove", ""), ("Purge", "irreversible"), ("Hold", ""),
                                ("Unhold", ""), ("Back", "")], colors_ok)
@@ -331,4 +413,4 @@ def _flatpak_menu(ctx: ModuleContext) -> None:
 
 
 register_module("software", "Software", "Software Management",
-                "APT packages, repositories, holds, Flatpak", run_software)
+                "APT/rpm packages, repositories, holds, Flatpak", run_software)
