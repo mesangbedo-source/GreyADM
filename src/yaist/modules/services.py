@@ -25,15 +25,41 @@ def _services(ctx: ModuleContext):
 
 
 def _timers(ctx: ModuleContext):
-    rc, out, err = run(["systemctl", "list-timers", "--all", "--no-pager", "--plain", "--no-legend"])
+    rc, out, err = run(["systemctl", "list-timers", "--all", "--no-pager", "--plain"])
     cols = [("unit", 40), ("next", 24), ("left", 16), ("past", 16), ("activates", 30)]
     rows = []
     if rc != 0:
         return cols, rows, err
-    for line in out.splitlines():
-        parts = line.split(None, 4)
-        if len(parts) >= 1 and parts[0].endswith(".timer"):
-            rows.append(parts + [""] * (5 - len(parts)))
+    # `--plain` prints a header line; the NEXT date embeds spaces and LEFT
+    # is right-aligned, so the unit name sits at no fixed field index
+    # (F45-D01: field 0 was the NEXT weekday and every row was dropped).
+    # Read the unit from the header's UNIT column when the row is aligned
+    # there (verified .timer), else scan the tokens; NEXT is the leading
+    # date ("Www YYYY-MM-DD HH:MM:SS TZ" or a single "n/a" token).
+    lines = [l for l in out.splitlines() if l.strip()]
+    unit_off = None
+    if lines:
+        m = re.search(r"\bUNIT\b", lines[0])
+        if m:
+            unit_off = m.start()
+            lines = lines[1:]
+    for line in lines:
+        toks = line.split()
+        unit = ""
+        if (unit_off is not None and len(line) > unit_off
+                and line[unit_off - 1] == " "):
+            cand = line[unit_off:].split()
+            if cand and cand[0].endswith(".timer"):
+                unit = cand[0]
+        if not unit:
+            unit = next((t for t in toks if t.endswith(".timer")), "")
+        if not unit:
+            continue
+        dm = re.match(r"(\S+ \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: \S+)?|\S+)", line)
+        nxt = dm.group(1) if dm else ""
+        i = toks.index(unit)
+        activates = toks[i + 1] if i < len(toks) - 1 else ""
+        rows.append([unit, nxt, "", "", activates])
     return cols, rows, ""
 
 
@@ -84,6 +110,10 @@ def run_services(ctx: ModuleContext) -> None:
             cols, rows, err = _timers(ctx)
             if err:
                 message_box(ctx.stdscr, "Timers", [err], colors_ok)
+                continue
+            if not rows:
+                message_box(ctx.stdscr, "Timers",
+                            ["no timers found on this host"], colors_ok)
                 continue
             sel = search_menu(ctx.stdscr, "Timers",
                               [(r[0], r[1] if len(r) > 1 else "") for r in rows], colors_ok)
