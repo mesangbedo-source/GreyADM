@@ -65,6 +65,16 @@ DESKTOP
 /usr/share/applications/yaist.desktop
 
 %changelog
+* Wed Dec 23 2026 woxi <woxi@localhost> - 0.4.4-1 (rebuild)
+- Rebuild of the 0.4.4-1 tree including the TUI rendering/visual-
+  regression fixes F45-R01..R06: system-information row normalization
+  (R01), keyhints/status_line frame clearance (R02, R06), line-aware
+  truncation (R03), adaptive list_view columns (R04), search-input
+  activation + search_menu sparse-filter fix (R05).
+- Supersedes the earlier same-NVR local build (never externally
+  published; present in git history); artifacts replaced, checksums
+  updated.
+- Fedora work developed and tested on kernel 7.3.10-300.fc45.x86_64.
 * Wed Dec 23 2026 woxi <woxi@localhost> - 0.4.4-1
 - Version bump 0.4.3 -> 0.4.4: the spec was stale against the established
   0.4.4 release tree (deb built at d4613e1); this is the first Fedora RPM
