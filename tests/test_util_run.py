@@ -12,10 +12,12 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from greyadm.core.util import run  # noqa: E402
+from greyadm.core import util as utilmod  # noqa: E402
 
 
 class UtilRunTest(unittest.TestCase):
@@ -68,6 +70,57 @@ class UtilRunTest(unittest.TestCase):
         rc, out, _err = mod_run(["echo", "via-module"])
         self.assertEqual(rc, 0)
         self.assertEqual(out, "via-module\n")
+
+
+class HaveTest(unittest.TestCase):
+    """have(): session PATH first, then standard sbin dirs; cached (OE-1/D1).
+
+    Unique fake binary names per test: results are cached per name.
+    """
+
+    def test_falls_back_to_sbin_dirs_when_not_on_path(self):
+        # /usr/sbin hit: probing stops there (any() short-circuits)
+        with mock.patch.object(utilmod.shutil, "which", return_value=None), \
+             mock.patch.object(utilmod.os, "access", return_value=True) as acc:
+            self.assertTrue(utilmod.have("greyadm-fake-sbin-tool"))
+        probed = [c.args[0] for c in acc.call_args_list]
+        self.assertEqual(probed, ["/usr/sbin/greyadm-fake-sbin-tool"])
+
+    def test_sbin_fallback_reaches_sbin_dir(self):
+        # /usr/sbin miss -> /sbin probe happens (openSUSE btrfs case, OE-1)
+        def acc(path, mode):
+            return path == "/sbin/greyadm-fake-sbin2-tool"
+        with mock.patch.object(utilmod.shutil, "which", return_value=None), \
+             mock.patch.object(utilmod.os, "access", side_effect=acc):
+            self.assertTrue(utilmod.have("greyadm-fake-sbin2-tool"))
+
+    def test_path_hit_short_circuits_sbin_probe(self):
+        with mock.patch.object(utilmod.shutil, "which",
+                               return_value="/usr/bin/greyadm-fake-path-tool"), \
+             mock.patch.object(utilmod.os, "access") as acc:
+            self.assertTrue(utilmod.have("greyadm-fake-path-tool"))
+        acc.assert_not_called()  # no sbin probing once PATH yields the tool
+
+    def test_absent_everywhere_is_false(self):
+        with mock.patch.object(utilmod.shutil, "which", return_value=None), \
+             mock.patch.object(utilmod.os, "access", return_value=False):
+            self.assertFalse(utilmod.have("greyadm-fake-missing-tool"))
+
+    def test_results_are_cached(self):
+        with mock.patch.object(utilmod.shutil, "which",
+                               return_value=None) as w, \
+             mock.patch.object(utilmod.os, "access", return_value=False):
+            utilmod.have("greyadm-fake-cached-tool")
+            utilmod.have("greyadm-fake-cached-tool")
+        self.assertEqual(w.call_count, 1)
+
+    def test_module_and_probe_base_delegate_to_util(self):
+        from greyadm.modules.base import have as base_have
+        from greyadm.probes.base import have as probe_have
+        with mock.patch.object(utilmod.shutil, "which", return_value=None), \
+             mock.patch.object(utilmod.os, "access", return_value=True):
+            self.assertTrue(base_have("greyadm-fake-delegate-tool"))
+            self.assertTrue(probe_have("greyadm-fake-delegate-tool2"))
 
 
 if __name__ == "__main__":

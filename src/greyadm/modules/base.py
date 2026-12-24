@@ -41,8 +41,9 @@ class ModuleContext:
 # ---------------------------------------------------------------- helpers
 
 def have(binary: str) -> bool:
-    from shutil import which
-    return which(binary) is not None
+    # canonical implementation (PATH + standard sbin dirs, cached):
+    from greyadm.core.util import have as _util_have
+    return _util_have(binary)
 
 
 # Active administration target (None = local machine). Set by the control

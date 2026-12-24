@@ -6,15 +6,16 @@ Every probe module imports only from here. Provides:
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 
 DEFAULT_TIMEOUT = 10
 
 
 def have(binary: str) -> bool:
-    """Return True if `binary` exists on PATH."""
-    return shutil.which(binary) is not None
+    """True if `binary` exists on PATH or in the standard system sbin
+    dirs (/usr/sbin, /sbin). Cached; canonical impl in greyadm.core.util."""
+    from greyadm.core.util import have as _util_have
+    return _util_have(binary)
 
 
 def run(argv: list[str], timeout: int = DEFAULT_TIMEOUT) -> tuple[bool, str, str]:

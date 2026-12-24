@@ -10,9 +10,25 @@ import time
 
 DEFAULT_TIMEOUT = 15
 
+# Standard system sbin dirs probed by have() when the session PATH does
+# not yield the tool (restricted session PATHs — e.g. some openSUSE
+# sessions — omit them; OE-1/D1). PATH check stays first; results are
+# cached per binary name.
+_SBIN_DIRS = ("/usr/sbin", "/sbin")
+_HAVE_CACHE: dict[str, bool] = {}
+
 
 def have(binary: str) -> bool:
-    return shutil.which(binary) is not None
+    """True if `binary` is available for execution: session PATH first,
+    then the standard system sbin dirs. Cached per binary name."""
+    if binary in _HAVE_CACHE:
+        return _HAVE_CACHE[binary]
+    ok = shutil.which(binary) is not None
+    if not ok:
+        ok = any(os.access(os.path.join(d, binary), os.X_OK)
+                 for d in _SBIN_DIRS)
+    _HAVE_CACHE[binary] = ok
+    return ok
 
 
 def run(argv: list[str], timeout: int = DEFAULT_TIMEOUT, input_text: str | None = None,
