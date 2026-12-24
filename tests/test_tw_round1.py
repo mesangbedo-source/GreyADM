@@ -247,7 +247,10 @@ async def test_zfs_pools_match_zpool():
         await app.settle(800)
         shown = app.text()
         pools = sh("zpool", "list", "-H", "-o", "name").split()
-        assert pools, "host has no zpool; test premise invalid"
+        if not pools:
+            # FE-1 (D2, test-side per §5): host has working ZFS but no pools —
+            # nothing to verify against; skip instead of asserting the premise.
+            pytest.skip("host has no zpool; premise N/A (FE-1 skip guard)")
         for name in pools:
             assert name in shown, f"pool {name!r} (zpool list) missing from ZFS view"
     finally:
