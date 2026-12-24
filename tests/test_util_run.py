@@ -123,5 +123,78 @@ class HaveTest(unittest.TestCase):
             self.assertTrue(probe_have("greyadm-fake-delegate-tool2"))
 
 
+class ResolveTest(unittest.TestCase):
+    """resolve_binary(): PATH first, then sbin dirs; absolute passthrough;
+    bare name when unresolvable (OE-5). Unique fake names per test."""
+
+    def test_usrsbin_hit(self):
+        with mock.patch.object(utilmod.shutil, "which", return_value=None), \
+             mock.patch.object(utilmod.os, "access", return_value=True) as acc:
+            self.assertEqual(utilmod.resolve_binary("greyadm-res-a"),
+                             "/usr/sbin/greyadm-res-a")
+        self.assertEqual(acc.call_count, 1)  # first hit wins
+
+    def test_sbin_hit_after_usrsbin_miss(self):
+        def acc(path, mode):
+            return path == "/sbin/greyadm-res-b"
+        with mock.patch.object(utilmod.shutil, "which", return_value=None), \
+             mock.patch.object(utilmod.os, "access", side_effect=acc):
+            self.assertEqual(utilmod.resolve_binary("greyadm-res-b"),
+                             "/sbin/greyadm-res-b")
+
+    def test_path_hit_short_circuits_sbin(self):
+        with mock.patch.object(utilmod.shutil, "which",
+                               return_value="/usr/bin/greyadm-res-p"), \
+             mock.patch.object(utilmod.os, "access") as acc:
+            self.assertEqual(utilmod.resolve_binary("greyadm-res-p"),
+                             "/usr/bin/greyadm-res-p")
+        acc.assert_not_called()
+
+    def test_absolute_path_passthrough(self):
+        with mock.patch.object(utilmod.shutil, "which") as w, \
+             mock.patch.object(utilmod.os, "access") as acc:
+            self.assertEqual(utilmod.resolve_binary("/usr/bin/greyadm-abs"),
+                             "/usr/bin/greyadm-abs")
+        w.assert_not_called()
+        acc.assert_not_called()
+
+    def test_unresolvable_returns_bare_name(self):
+        with mock.patch.object(utilmod.shutil, "which", return_value=None), \
+             mock.patch.object(utilmod.os, "access", return_value=False):
+            self.assertEqual(utilmod.resolve_binary("greyadm-res-missing"),
+                             "greyadm-res-missing")
+
+
+class RunResolutionTest(unittest.TestCase):
+    """run() resolves argv[0] like have()/resolve_binary (OE-5); child env
+    untouched; unresolvable stays graceful (127 / False + reason)."""
+
+    def test_util_run_executes_resolved_binary(self):
+        with mock.patch.object(utilmod.shutil, "which", return_value="/bin/echo"):
+            rc, out, _err = run(["greyadm-res-exec", "hi"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.strip(), "hi")
+
+    def test_util_run_absolute_passthrough(self):
+        rc, out, _err = run(["/bin/echo", "abs"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.strip(), "abs")
+
+    def test_util_run_unresolvable_graceful_127(self):
+        rc, _out, err = run(["greyadm-res-no-such-tool-xyz"])
+        self.assertEqual(rc, 127)
+        self.assertIn("binary not found", err)
+
+    def test_probe_run_resolves_and_is_graceful(self):
+        from greyadm.probes import base as pbase
+        with mock.patch.object(utilmod.shutil, "which", return_value="/bin/echo"):
+            ok, out, _err = pbase.run(["greyadm-probe-res-exec", "x"])
+        self.assertTrue(ok)
+        self.assertEqual(out.strip(), "x")
+        ok, _out, err = pbase.run(["greyadm-probe-res-no-such-tool-xyz"])
+        self.assertFalse(ok)
+        self.assertIn("binary not found", err)
+
+
 if __name__ == "__main__":
     unittest.main()

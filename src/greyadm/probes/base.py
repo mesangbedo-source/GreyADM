@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import subprocess
 
+from greyadm.core.util import resolve_binary
+
 DEFAULT_TIMEOUT = 10
 
 
@@ -20,6 +22,8 @@ def have(binary: str) -> bool:
 
 def run(argv: list[str], timeout: int = DEFAULT_TIMEOUT) -> tuple[bool, str, str]:
     """Run a read-only command. Never raises; returns (ok, stdout, stderr)."""
+    argv = list(argv)
+    argv[0] = resolve_binary(argv[0])  # OE-5: execution matches detection
     try:
         p = subprocess.run(
             argv,

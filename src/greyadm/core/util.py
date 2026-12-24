@@ -18,15 +18,39 @@ _SBIN_DIRS = ("/usr/sbin", "/sbin")
 _HAVE_CACHE: dict[str, bool] = {}
 
 
+def resolve_binary(binary: str) -> str:
+    """Absolute path for `binary`, or the bare name when unresolvable.
+
+    Session PATH first, then the standard sbin dirs — execution must
+    match detection (OE-5: restricted session PATHs hide sbin-resident
+    tools from shutil.which AND from bare-argv subprocess exec). Names
+    containing a path separator pass through unchanged (explicit paths
+    are the caller's responsibility). The child environment is NOT
+    modified: explicit argv[0] resolution covers direct execution;
+    injecting PATH entries into the child env would alter the tool's
+    own subprocess semantics (documented choice, OE-5).
+    """
+    if os.path.sep in binary:
+        return binary
+    found = shutil.which(binary)
+    if found is not None:
+        return found
+    for d in _SBIN_DIRS:
+        cand = os.path.join(d, binary)
+        if os.access(cand, os.X_OK):
+            return cand
+    return binary
+
+
 def have(binary: str) -> bool:
     """True if `binary` is available for execution: session PATH first,
     then the standard system sbin dirs. Cached per binary name."""
     if binary in _HAVE_CACHE:
         return _HAVE_CACHE[binary]
-    ok = shutil.which(binary) is not None
-    if not ok:
-        ok = any(os.access(os.path.join(d, binary), os.X_OK)
-                 for d in _SBIN_DIRS)
+    if os.path.sep in binary:
+        ok = shutil.which(binary) is not None  # explicit path: which semantics
+    else:
+        ok = resolve_binary(binary) != binary
     _HAVE_CACHE[binary] = ok
     return ok
 
@@ -39,6 +63,8 @@ def run(argv: list[str], timeout: int = DEFAULT_TIMEOUT, input_text: str | None 
     With stdout_file, output is written to the file (appended when it exists)
     and stdout is returned empty.
     """
+    argv = list(argv)
+    argv[0] = resolve_binary(argv[0])  # OE-5: execution matches detection
     try:
         e = dict(os.environ)
         if env:
