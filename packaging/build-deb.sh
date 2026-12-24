@@ -110,6 +110,13 @@ for f in /etc/sudoers.d/yaist-*; do
   migrate_sys "\$f" "/etc/sudoers.d/greyadm-\$(basename "\$f" | sed 's/^yaist-//')"
 done
 
+# stale-bytecode cleanup (mirrors the RPM %post): runtime-created,
+# root-owned __pycache__ can shadow refreshed sources on same-NVR
+# reinstalls (root cause of the historical stale-title incident).
+# Covers the current install path and orphaned pre-rename era dirs
+# (unowned files dpkg cannot remove on upgrade). Never fail the install.
+find /usr/lib/greyadm /usr/lib/yaist -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+
 cat > /etc/sudoers.d/99-greyadm <<EOF
 # greyadm: narrow sudo rules for the helper and the iotop monitor
 # NOTE: a sudoers command spec without arguments only matches argument-less
