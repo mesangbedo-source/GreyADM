@@ -1,7 +1,7 @@
 #!/bin/bash
-# Build a self-contained YaIST AppImage.
+# Build a self-contained GreyADM AppImage.
 #
-# The AppImage carries the pure-Python yaist package plus a launcher, so it
+# The AppImage carries the pure-Python greyadm package plus a launcher, so it
 # runs on any x86_64 Linux with python3 + curses, independent of the host
 # Python version.
 #
@@ -12,55 +12,55 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-0.4.4}"
+VERSION="${1:-0.4.5}"
 ARCH=x86_64
-NAME=YaIST
-APPID=org.yaist.YaiST
+NAME=GreyADM
+APPID=org.greyadm.GreyADM
 STAGE="build/appimage"
 AI="$STAGE/${NAME}-${VERSION}-${ARCH}.AppImage"
 TOOLS="$STAGE/tools"
 
 rm -rf "$STAGE"
-mkdir -p "$TOOLS" "$STAGE/AppDir/usr/lib/yaist" "$STAGE/AppDir/usr/bin"
+mkdir -p "$TOOLS" "$STAGE/AppDir/usr/lib/greyadm" "$STAGE/AppDir/usr/bin"
 
 # --- application payload -------------------------------------------------
-cp -a src/yaist "$STAGE/AppDir/usr/lib/yaist/"
+cp -a src/greyadm "$STAGE/AppDir/usr/lib/greyadm/"
 find "$STAGE/AppDir" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find "$STAGE/AppDir" -name '*.pyc' -delete 2>/dev/null || true
 
-cat > "$STAGE/AppDir/usr/bin/yaist" <<'LAUNCH'
+cat > "$STAGE/AppDir/usr/bin/greyadm" <<'LAUNCH'
 #!/bin/bash
-# YaIST launcher: run the bundled package with the host python3.
+# GreyADM launcher: run the bundled package with the host python3.
 here="$(dirname "$(readlink -f "$0")")"
-export PYTHONPATH="$here/../lib/yaist:$PYTHONPATH"
-exec python3 -m yaist "$@"
+export PYTHONPATH="$here/../lib/greyadm:$PYTHONPATH"
+exec python3 -m greyadm "$@"
 LAUNCH
-chmod 755 "$STAGE/AppDir/usr/bin/yaist"
+chmod 755 "$STAGE/AppDir/usr/bin/greyadm"
 
-cat > "$STAGE/AppDir/yaist.desktop" <<DESKTOP
+cat > "$STAGE/AppDir/greyadm.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=YaIST System Administration
-Comment=Yet another Intelligent Setup Tool - NCurses system administration centre
-Exec=yaist
-Icon=yaist
+Name=GreyADM
+Comment=Administration with less CLI.
+Exec=greyadm
+Icon=greyadm
 Categories=System;Settings;
-Keywords=yast;system;administration;storage;
+Keywords=greyadm;system;administration;storage;
 Terminal=true
 DESKTOP
 
 cat > "$STAGE/AppDir/AppRun" <<'APPRUN'
 #!/bin/bash
-# AppImage entry point: YaIST is a terminal application, so every argument is
+# AppImage entry point: GreyADM is a terminal application, so every argument is
 # forwarded to the bundled package.
 here="$(dirname "$(readlink -f "$0")")"
-export PYTHONPATH="$here/usr/lib/yaist:$PYTHONPATH"
-exec python3 -m yaist "$@"
+export PYTHONPATH="$here/usr/lib/greyadm:$PYTHONPATH"
+exec python3 -m greyadm "$@"
 APPRUN
 chmod 755 "$STAGE/AppDir/AppRun"
 
 # --- icon ------------------------------------------------------------------
-python3 - "$STAGE/AppDir/yaist.png" <<'ICON'
+python3 - "$STAGE/AppDir/greyadm.png" <<'ICON'
 import struct, sys, zlib
 # 64x64 solid teal tile with a lighter border; valid PNG, no deps.
 w = h = 64

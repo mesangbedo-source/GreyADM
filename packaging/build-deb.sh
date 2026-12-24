@@ -1,44 +1,44 @@
 #!/bin/bash
-# Build a local Debian package for yaist.
+# Build a local Debian package for greyadm.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-0.4.3}"
-PKG="yaist_${VERSION}_all.deb"
+VERSION="${1:-0.4.5}"
+PKG="greyadm_${VERSION}_all.deb"
 BUILD="build/deb"
 
 rm -rf "$BUILD"
-mkdir -p "$BUILD/DEBIAN" "$BUILD/usr/lib/yaist" "$BUILD/usr/bin" "$BUILD/usr/share/applications"
+mkdir -p "$BUILD/DEBIAN" "$BUILD/usr/lib/greyadm" "$BUILD/usr/bin" "$BUILD/usr/share/applications"
 
 # copy source tree
-cp -a src/yaist "$BUILD/usr/lib/yaist/"
-find "$BUILD/usr/lib/yaist" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
-find "$BUILD/usr/lib/yaist" -name '*.pyc' -delete 2>/dev/null || true
+cp -a src/greyadm "$BUILD/usr/lib/greyadm/"
+find "$BUILD/usr/lib/greyadm" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+find "$BUILD/usr/lib/greyadm" -name '*.pyc' -delete 2>/dev/null || true
 
 # entry points
-cat > "$BUILD/usr/bin/yaist" <<'LAUNCH'
+cat > "$BUILD/usr/bin/greyadm" <<'LAUNCH'
 #!/bin/bash
-export PYTHONPATH=/usr/lib/yaist:$PYTHONPATH
-exec /usr/bin/python3 -m yaist "$@"
+export PYTHONPATH=/usr/lib/greyadm:$PYTHONPATH
+exec /usr/bin/python3 -m greyadm "$@"
 LAUNCH
-chmod 755 "$BUILD/usr/bin/yaist"
+chmod 755 "$BUILD/usr/bin/greyadm"
 
 # desktop entry: launch NCurses centre in a terminal
-cat > "$BUILD/usr/share/applications/yaist.desktop" <<'DESKTOP'
+cat > "$BUILD/usr/share/applications/greyadm.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=YaIST System Administration
-Comment=Yet another Intelligent Setup Tool - NCurses system administration centre
-Exec=xfce4-terminal --title="YaIST System Administration" -x /usr/bin/python3 -m yaist
+Name=GreyADM
+Comment=Administration with less CLI.
+Exec=xfce4-terminal --title="GreyADM Control Centre" -x /usr/bin/python3 -m greyadm
 Icon=utilities-system-settings
 Terminal=false
 Categories=System;Settings;
-Keywords=yast;system;administration;storage;
+Keywords=greyadm;system;administration;storage;
 DESKTOP
 
 # control file
 cat > "$BUILD/DEBIAN/control" <<EOF
-Package: yaist
+Package: greyadm
 Version: $VERSION
 Section: admin
 Priority: optional
@@ -46,44 +46,81 @@ Architecture: all
 Depends: python3 (>= 3.8), python3-apt | python3-aptdaemon, util-linux,
  cryptsetup | cryptsetup-bin, btrfs-progs | btrfs, openssh-client
 Recommends: lvm2
-Conflicts: stadmin (<< 0.4.0)
-Replaces: stadmin (<< 0.4.0)
+Conflicts: stadmin (<< 0.4.0), yaist (<< $VERSION)
+Replaces: stadmin (<< 0.4.0), yaist (<< $VERSION)
+Breaks: yaist (<< $VERSION)
 Maintainer: Moses Olabhele Esangbedo <moses@esangbedo.com>
-Description: YaIST - Yet another Intelligent Setup Tool
- YaST-inspired NCurses system administration suite for Debian and
- Ubuntu based systems. Conventional and AI-assisted administration,
- SSH remote management, storage/software/hardware modules. All
- privileged operations go through a validated helper with explicit
- confirmation and audit logging.
+Description: GreyADM - Grey Administration Manager
+  NCurses system administration suite for Debian and Ubuntu based
+  systems (renamed from YaIST in $VERSION). Conventional and
+  AI-assisted administration, SSH remote management,
+  storage/software/hardware modules. All privileged operations go
+  through a validated helper with explicit confirmation and audit
+  logging. Administration with less CLI.
 EOF
 
-# postinst: sudoers rule + config migration from the stadmin naming era
+# postinst: sudoers rule + config migration for the naming eras
+# stadmin -> yaist -> greyadm. Rules: never overwrite an existing
+# greyadm config; greyadm wins when both eras are present (older data
+# is left intact, not deleted); mv preserves ownership/modes.
 USER_NAME="${SUDO_USER:-root}"
-HELPER_PATH="/usr/lib/yaist/yaist/core/helper.py"
+HELPER_PATH="/usr/lib/greyadm/greyadm/core/helper.py"
 cat > "$BUILD/DEBIAN/postinst" <<POSTINST
 #!/bin/bash
 set -e
-USER_HOME=\$(getent passwd "$USER_NAME" | cut -d: -f6)
-if [ -n "\$USER_HOME" ]; then
-  if [ -d "\$USER_HOME/.config/stadmin" ] && [ ! -d "\$USER_HOME/.config/yaist" ]; then
-    mv "\$USER_HOME/.config/stadmin" "\$USER_HOME/.config/yaist"
-    chown -R "$USER_NAME:" "\$USER_HOME/.config/yaist" || true
+USER_NAME="$USER_NAME"
+# migrate one user config dir: newest era wins, older data untouched
+migrate_user_dir() {
+  sub="\$1"    # e.g. .config  (relative to \$HOME)
+  home="\$2"
+  [ -n "\$home" ] || return 0
+  if [ -d "\$home/\$sub/greyadm" ]; then
+    return 0   # greyadm config already present: leave everything alone
+  elif [ -d "\$home/\$sub/yaist" ]; then
+    mv "\$home/\$sub/yaist" "\$home/\$sub/greyadm"
+  elif [ -d "\$home/\$sub/stadmin" ]; then
+    mv "\$home/\$sub/stadmin" "\$home/\$sub/greyadm"
+  else
+    return 0
   fi
-  if [ -d "\$USER_HOME/.local/state/stadmin" ] && [ ! -d "\$USER_HOME/.local/state/yaist" ]; then
-    mv "\$USER_HOME/.local/state/stadmin" "\$USER_HOME/.local/state/yaist"
-    chown -R "$USER_NAME:" "\$USER_HOME/.local/state/yaist" || true
-  fi
-fi
-cat > /etc/sudoers.d/99-yaist <<EOF
-# yaist: narrow sudo rules for the helper and the iotop monitor
+  chown -R "\$USER_NAME:" "\$home/\$sub/greyadm" || true
+}
+USER_HOME=\$(getent passwd "\$USER_NAME" | cut -d: -f6)
+migrate_user_dir ".config" "\$USER_HOME"
+migrate_user_dir ".local/state" "\$USER_HOME"
+
+# system-level renames (root-owned; mv preserves ownership/modes;
+# never clobber an existing greyadm target)
+migrate_sys() {
+  src="\$1"; dst="\$2"
+  if [ -e "\$src" ] && [ ! -e "\$dst" ]; then mv "\$src" "\$dst"; fi
+  return 0
+}
+migrate_sys /var/log/yaist.log /var/log/greyadm.log
+migrate_sys /var/log/yaist /var/log/greyadm
+migrate_sys /var/backups/yaist /var/backups/greyadm
+migrate_sys /etc/apt/apt.conf.d/99yaist-proxy /etc/apt/apt.conf.d/99greyadm-proxy
+migrate_sys /etc/security/pwquality.conf.d/99-yaist.conf /etc/security/pwquality.conf.d/99-greyadm.conf
+for f in /etc/cron.d/yaist-*; do
+  [ -e "\$f" ] || continue
+  migrate_sys "\$f" "/etc/cron.d/greyadm-\$(basename "\$f" | sed 's/^yaist-//')"
+done
+for f in /etc/sudoers.d/yaist-*; do
+  [ -e "\$f" ] || continue
+  migrate_sys "\$f" "/etc/sudoers.d/greyadm-\$(basename "\$f" | sed 's/^yaist-//')"
+done
+
+cat > /etc/sudoers.d/99-greyadm <<EOF
+# greyadm: narrow sudo rules for the helper and the iotop monitor
 # NOTE: a sudoers command spec without arguments only matches argument-less
 # invocations, so the helper rule must allow arguments explicitly.
 $USER_NAME ALL=(root) NOPASSWD: /usr/bin/python3 $HELPER_PATH *
 $USER_NAME ALL=(root) NOPASSWD: /usr/sbin/iotop
 EOF
-chmod 0440 /etc/sudoers.d/99-yaist
-visudo -cf /etc/sudoers.d/99-yaist || true
-rm -f /etc/sudoers.d/99-stadmin
+chmod 0440 /etc/sudoers.d/99-greyadm
+visudo -cf /etc/sudoers.d/99-greyadm || true
+# retire the previous eras' helper drop-ins (superseded by 99-greyadm)
+rm -f /etc/sudoers.d/99-yaist /etc/sudoers.d/99-stadmin
 exit 0
 POSTINST
 chmod 755 "$BUILD/DEBIAN/postinst"
@@ -91,7 +128,7 @@ chmod 755 "$BUILD/DEBIAN/postinst"
 # prerm: remove sudoers rule
 cat > "$BUILD/DEBIAN/prerm" <<'PRERM'
 #!/bin/bash
-rm -f /etc/sudoers.d/99-yaist
+rm -f /etc/sudoers.d/99-greyadm
 exit 0
 PRERM
 chmod 755 "$BUILD/DEBIAN/prerm"

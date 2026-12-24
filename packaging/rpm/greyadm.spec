@@ -1,79 +1,140 @@
-# RPM spec for yaist (YaST-style NCurses administration suite).
+# RPM spec for greyadm (Grey Administration Manager — YaST-inspired NCurses
+# administration suite; renamed from YaIST in 0.4.5).
 # Build: use packaging/build-rpm.sh (repo root) — it stages a clean source
 # tree via `git archive HEAD src/` (tracked files only: no venv,
 # __pycache__, QA artifacts, screenshots, legacy/ or packaged binaries),
 # adds this spec at the tarball top level, and runs rpmbuild -ta inside
 # registry.fedoraproject.org/fedora:45 via rootless podman:
-#   bash packaging/build-rpm.sh 0.4.4        # -> build/rpm/*.rpm
+#   bash packaging/build-rpm.sh 0.4.5        # -> build/rpm/*.rpm
 #
 # License note: the project has no LICENSE file; the SPDX custom reference
 # below is used deliberately (no license is claimed on the project's
 # behalf). Adding a real license is recommended.
 
-Name:           yaist
-Version:        0.4.4
+Name:           greyadm
+Version:        0.4.5
 Release:        1%{?dist}
-Summary:        YaIST - Yet another Intelligent Setup Tool
+Summary:        GreyADM - Grey Administration Manager
 License:        LicenseRef-Project-License-Undeclared
 Packager:       Moses Olabhele Esangbedo <moses@esangbedo.com>
 BuildArch:      noarch
 Source0:        %{name}-%{version}.tar.gz
 Requires:       python3
+# Rename transition: replaces the pre-rename yaist package (< 0.4.5).
+Obsoletes:      yaist < %{version}
+Provides:       yaist = %{version}
 
 %description
-YaST-inspired NCurses control centre and system administration modules
-for Linux. Pure-Python (standard library) application with AI-assisted
-operations (multi-provider LLM), SSH remote administration, libvirt over
-SSH, interactive monitors (nvtop/htop/iotop) and MX-inspired utilities.
+GreyADM (formerly YaIST) — NCurses control centre and system
+administration modules for Linux. Pure-Python (standard library)
+application with AI-assisted operations (multi-provider LLM), SSH
+remote administration, libvirt over SSH, interactive monitors
+(nvtop/htop/iotop) and MX-inspired utilities. Administration with
+less CLI.
 
 %prep
 %setup -q
 
 %install
 rm -rf %{buildroot}
-install -d %{buildroot}/usr/lib/yaist
-cp -a %{_builddir}/%{name}-%{version}/src/yaist %{buildroot}/usr/lib/yaist/
+install -d %{buildroot}/usr/lib/greyadm
+cp -a %{_builddir}/%{name}-%{version}/src/greyadm %{buildroot}/usr/lib/greyadm/
 find %{buildroot} -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find %{buildroot} -name '*.pyc' -delete 2>/dev/null || true
 # shebang-bearing modules: upstream ships them 644 (invoked via
 # "python3 <file>"), but the shebang declares them directly executable —
 # align the mode (rpmlint non-executable-script).
-chmod 755 %{buildroot}/usr/lib/yaist/yaist/core/helper.py \
-          %{buildroot}/usr/lib/yaist/yaist/ui/control_centre.py
+chmod 755 %{buildroot}/usr/lib/greyadm/greyadm/core/helper.py \
+          %{buildroot}/usr/lib/greyadm/greyadm/ui/control_centre.py
 install -d %{buildroot}/usr/bin
-cat > %{buildroot}/usr/bin/yaist <<'LAUNCH'
+cat > %{buildroot}/usr/bin/greyadm <<'LAUNCH'
 #!/bin/bash
-export PYTHONPATH=/usr/lib/yaist:$PYTHONPATH
-exec /usr/bin/python3 -m yaist "$@"
+export PYTHONPATH=/usr/lib/greyadm:$PYTHONPATH
+exec /usr/bin/python3 -m greyadm "$@"
 LAUNCH
-chmod 755 %{buildroot}/usr/bin/yaist
+chmod 755 %{buildroot}/usr/bin/greyadm
 install -d %{buildroot}/usr/share/applications
-cat > %{buildroot}/usr/share/applications/yaist.desktop <<'DESKTOP'
+cat > %{buildroot}/usr/share/applications/greyadm.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=YaIST System Administration
-Comment=Yet another Intelligent Setup Tool - NCurses administration centre
-Exec=/usr/bin/yaist
+Name=GreyADM
+Comment=Administration with less CLI.
+Exec=/usr/bin/greyadm
 Icon=utilities-system-settings
 Terminal=true
 Categories=System;Settings;
-Keywords=yast;system;administration;storage;
+Keywords=greyadm;system;administration;storage;
 DESKTOP
 
 %post
-# Stale-bytecode cleanup on (re)install (rebuild #3): runtime-created,
-# root-owned __pycache__ under /usr/lib/yaist from a previous install can
-# shadow refreshed sources on same-NVR reinstalls (RPM mtime normalisation
-# defeats pyc invalidation) — the root cause of the stale-title incident.
-# Remove it; this is the spec's only scriptlet.
-find /usr/lib/yaist -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+# Stale-bytecode cleanup on (re)install (carried over from the yaist
+# spec): runtime-created, root-owned __pycache__ under /usr/lib/greyadm
+# from a previous install can shadow refreshed sources on same-NVR
+# reinstalls (RPM mtime normalisation defeats pyc invalidation) — the
+# root cause of the stale-title incident. Remove it.
+find /usr/lib/greyadm -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+
+# Config migration for the naming eras stadmin -> yaist -> greyadm.
+# Rules: newest era wins; never overwrite an existing greyadm config;
+# when both eras are present greyadm wins and the older data is left
+# intact (not deleted); mv preserves ownership/modes; repeatable.
+migrate_user_dir() {
+  sub="$1"; home="$2"
+  [ -d "$home/$sub" ] || return 0
+  owner=$(stat -c '%U:%G' "$home")
+  if [ -d "$home/$sub/greyadm" ]; then
+    return 0
+  elif [ -d "$home/$sub/yaist" ]; then
+    mv "$home/$sub/yaist" "$home/$sub/greyadm"
+  elif [ -d "$home/$sub/stadmin" ]; then
+    mv "$home/$sub/stadmin" "$home/$sub/greyadm"
+  else
+    return 0
+  fi
+  chown -R "$owner" "$home/$sub/greyadm" || true
+}
+for home in /root /home/*; do
+  [ -d "$home" ] || continue
+  migrate_user_dir ".config" "$home"
+  migrate_user_dir ".local/state" "$home"
+done
+
+# system-level renames (root-owned; mv preserves ownership/modes;
+# never clobber an existing greyadm target)
+migrate_sys() {
+  src="$1"; dst="$2"
+  if [ -e "$src" ] && [ ! -e "$dst" ]; then mv "$src" "$dst"; fi
+  return 0
+}
+migrate_sys /var/log/yaist.log /var/log/greyadm.log
+migrate_sys /var/log/yaist /var/log/greyadm
+migrate_sys /var/backups/yaist /var/backups/greyadm
+migrate_sys /etc/security/pwquality.conf.d/99-yaist.conf /etc/security/pwquality.conf.d/99-greyadm.conf
+for f in /etc/cron.d/yaist-*; do
+  [ -e "$f" ] || continue
+  migrate_sys "$f" "/etc/cron.d/greyadm-$(basename "$f" | sed 's/^yaist-//')"
+done
+for f in /etc/sudoers.d/yaist-*; do
+  [ -e "$f" ] || continue
+  migrate_sys "$f" "/etc/sudoers.d/greyadm-$(basename "$f" | sed 's/^yaist-//')"
+done
+# retire the previous eras' helper drop-ins (the RPM never installed one;
+# harmless if absent)
+rm -f /etc/sudoers.d/99-yaist /etc/sudoers.d/99-stadmin
 
 %files
-/usr/lib/yaist
-/usr/bin/yaist
-/usr/share/applications/yaist.desktop
+/usr/lib/greyadm
+/usr/bin/greyadm
+/usr/share/applications/greyadm.desktop
 
 %changelog
+* Thu Dec 24 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 0.4.5-1
+- Rebrand: YaIST -> GreyADM (Grey Administration Manager); package,
+  executable, Python namespace, config/runtime paths and desktop
+  entry renamed (yaist -> greyadm). Obsoletes/Provides cover the
+  package rename; %post migrates stadmin/yaist-era config to
+  greyadm (greyadm wins, older data left intact). No functional
+  changes beyond naming and paths.
 * Thu Dec 24 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 0.4.4-1 (rebuild #4)
 - Maintainer metadata correction: official Packager tag added
   (Moses Olabhele Esangbedo <moses@esangbedo.com>); matching DEB
