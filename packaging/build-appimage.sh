@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a self-contained YaiST AppImage.
+# Build a self-contained YaIST AppImage.
 #
 # The AppImage carries the pure-Python yaist package plus a launcher, so it
 # runs on any x86_64 Linux with python3 + curses, independent of the host
@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-0.4.3}"
+VERSION="${1:-0.4.4}"
 ARCH=x86_64
 NAME=YaIST
 APPID=org.yaist.YaiST
@@ -30,7 +30,7 @@ find "$STAGE/AppDir" -name '*.pyc' -delete 2>/dev/null || true
 
 cat > "$STAGE/AppDir/usr/bin/yaist" <<'LAUNCH'
 #!/bin/bash
-# YaiST launcher: run the bundled package with the host python3.
+# YaIST launcher: run the bundled package with the host python3.
 here="$(dirname "$(readlink -f "$0")")"
 export PYTHONPATH="$here/../lib/yaist:$PYTHONPATH"
 exec python3 -m yaist "$@"
@@ -40,7 +40,7 @@ chmod 755 "$STAGE/AppDir/usr/bin/yaist"
 cat > "$STAGE/AppDir/yaist.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=YaiST System Administration
+Name=YaIST System Administration
 Comment=Yet another Intelligent Setup Tool - NCurses system administration centre
 Exec=yaist
 Icon=yaist
@@ -51,7 +51,7 @@ DESKTOP
 
 cat > "$STAGE/AppDir/AppRun" <<'APPRUN'
 #!/bin/bash
-# AppImage entry point: YaiST is a terminal application, so every argument is
+# AppImage entry point: YaIST is a terminal application, so every argument is
 # forwarded to the bundled package.
 here="$(dirname "$(readlink -f "$0")")"
 export PYTHONPATH="$here/usr/lib/yaist:$PYTHONPATH"
