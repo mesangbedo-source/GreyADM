@@ -5,4 +5,5 @@ __pycache__/
 build/deb/
 build/rpm/
 build/qa/
+build/appimage/
 .venv/
