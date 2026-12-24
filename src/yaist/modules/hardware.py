@@ -10,8 +10,8 @@ import shutil
 
 from yaist.modules import register_module
 from yaist.modules.base import (
-    ModuleContext, have, list_view, menu, message_box, run, search_menu,
-    section_lines, text_input,
+    ModuleContext, have, list_view, menu, message_box, pkg_install_hint, run,
+    search_menu, section_lines, text_input,
 )
 
 MENU_ITEMS = [
@@ -73,7 +73,9 @@ def _run_monitor(ctx: ModuleContext, binary: str, title: str,
     if not have(binary):
         message_box(ctx.stdscr, title,
                     [f"{binary} is not installed.",
-                     f"Install it with your package manager (e.g. apt install {binary}),",
+                     # monitors run on the YaiST terminal machine -> local
+                     # distro guidance (audit round 2; was hardcoded apt)
+                     pkg_install_hint(binary, local=True),
                      "then reopen this menu."], colors_ok)
         return
     argv = [binary]

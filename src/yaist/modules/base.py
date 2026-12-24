@@ -100,6 +100,74 @@ def section_lines(out: str, heading: str = "", max_lines: int = 40) -> list[str]
     return parts
 
 
+# ------------------------------------------------------- install guidance
+# Distribution-aware "how to install" guidance (guidance only — never
+# auto-install). Package names verified 2026-12-23: Fedora via dnf
+# repoquery + install dry-run (there is no package literally named
+# iotop — iotop-c Provides: iotop, and `dnf install iotop` resolves);
+# Debian via packages.debian.org (iotop/htop/nvtop/mokutil/flatpak/
+# smartmontools/gnupg2 all exist verbatim); openSUSE via repology
+# (nvtop/mokutil/htop/smartmontools/flatpak present; Tumbleweed ships
+# iotop-c, the classic iotop is a gone project; Leap: iotop).
+_PM_BY_DISTRO = (
+    (("debian", "ubuntu", "mint"), "apt"),
+    (("fedora", "rhel", "centos"), "dnf"),
+    (("suse", "opensuse", "sles"), "zypper"),
+)
+# exe != package name (verified): gpg ships in gnupg2, smartctl in
+# smartmontools (all three distros).
+_PKG_FOR_EXE = {"gpg": "gnupg2", "smartctl": "smartmontools"}
+
+
+def _os_release_text(local: bool = False) -> str:
+    """/etc/os-release content. local=True reads this machine; the default
+    goes through run(), so with a remote host active the text is the
+    MANAGED host's (existing SSH probe pattern, cf. software.py)."""
+    if local:
+        try:
+            with open("/etc/os-release") as fh:
+                return fh.read()
+        except OSError:
+            return ""
+    rc, out, _ = run(["sh", "-c", "cat /etc/os-release 2>/dev/null"])
+    return out if rc == 0 else ""
+
+
+def _distro_ids(text: str) -> list[str]:
+    ids: list[str] = []
+    for line in text.splitlines():
+        key, _, val = line.partition("=")
+        if key in ("ID", "ID_LIKE"):
+            ids.extend(val.strip().strip('"').lower().split())
+    return ids
+
+
+def _pm_available(pm: str, local: bool) -> bool:
+    """Package-manager availability check, scoped like the detection."""
+    from shutil import which
+    if local:
+        return which(pm) is not None
+    rc, _, _ = run(["sh", "-c", f"command -v {pm} >/dev/null 2>&1"])
+    return rc == 0
+
+
+def pkg_install_hint(binary: str, local: bool = False) -> str:
+    """One-line install guidance for a missing tool: '<pm> install <pkg>'.
+
+    local=True: guidance about a tool that runs on THIS machine (e.g.
+    terminal monitors — checked with shutil.which, executed on the
+    YaiST terminal regardless of the active remote host). Default:
+    resolves through run(), so with a remote host active the guidance
+    reflects the managed host's distro/pm. Unsupported distro or missing
+    pm -> neutral guidance (never a wrong pm suggestion)."""
+    ids = _distro_ids(_os_release_text(local=local))
+    pm = next((cand for keys, cand in _PM_BY_DISTRO
+               if any(k in ids for k in keys)), "")
+    if not pm or not _pm_available(pm, local):
+        return f"Install it with your package manager ({binary}),"
+    return f"Install it with: {pm} install {_PKG_FOR_EXE.get(binary, binary)},"
+
+
 # ---------------------------------------------------------------- curses widgets
 # Colour pairs (blue theme):
 #   1 cyan on blue   — accents
