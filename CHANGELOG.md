@@ -75,6 +75,21 @@ QA acceptance defects (docs/DEFECT-REGISTER.md):
 - `tests/test_probes.py`: report renders real RAID state
   (`state=active`/`state=degraded`, never `state=?`) (QA-D6).
 
+### Changed
+
+- Rebuilt `YaIST-0.4.4-x86_64.AppImage` from current 0.4.4 source:
+  `packaging/build-appimage.sh` default VERSION 0.4.3 -> 0.4.4 and
+  desktop-entry branding aligned to YaIST ("YaIST System
+  Administration"), matching the DEB/RPM entries. `SHA256SUMS`
+  regenerated to list only the four current 0.4.4 packages.
+
+### Removed
+
+- Obsolete install packages dropped from the repo tree (0.4.0/0.4.2/
+  0.4.3 AppImage/DEB/RPM artifacts); they remain recoverable from git
+  history, tags and GitHub releases. The `legacy/` stadmin-era archive
+  is deliberately retained.
+
 ## [0.4.4] - 2026-12-23
 
 ### Added
