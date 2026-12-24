@@ -7,7 +7,7 @@
 
 ## Overview
 
-YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses system administration suite for Linux Mint and Debian-based systems. It provides a comprehensive set of storage, software, network, security, and virtualisation management tools through a modular, validated, and auditable architecture.
+YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses system administration suite for Debian/Ubuntu/Mint, Fedora and openSUSE systems. It provides a comprehensive set of storage, software, network, security, and virtualisation management tools through a modular, validated, and auditable architecture.
 
 ---
 

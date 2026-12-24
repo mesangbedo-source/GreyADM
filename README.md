@@ -4,6 +4,18 @@
 
 **YaIST** (pronounced /jeɪst/, rhyming with *taste*) is an open-source, AI-assisted Linux system administration control panel inspired by YaST and the practical system administration utilities of MX Linux. It brings existing Linux command-line tools together within a unified, keyboard-driven ncurses interface, making local and remote system administration more accessible without requiring users to memorize numerous commands, arguments and configuration procedures.
 
+![YaIST — Storage Management](docs/screenshots/yaist-storage.png)
+
+**Modern Storage Administration**
+
+YaIST extends traditional Linux storage administration with dedicated support for zoned storage devices, including applicable Shingled Magnetic Recording (SMR) drives, alongside ZFS, Btrfs, partitioning, disk health monitoring and storage performance analysis.
+
+![YaIST — Artificial Intelligence](docs/screenshots/yaist-artificial-intelligence.png)
+
+**AI-Assisted System Administration**
+
+YaIST integrates configurable large language models into Linux system administration workflows, including software updates, kernel management and dependency resolution.
+
 ## Motivation
 
 I started using openSUSE in 2011 and remained loyal to the distribution for more than a decade, primarily because of two outstanding tools: YaST and Snapper. These tools made Linux system administration, maintenance and recovery remarkably convenient.
