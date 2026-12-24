@@ -38,6 +38,46 @@
 
 ---
 
+## Planned Modules — Virtualisation
+
+The following capability modules are **Planned — Not Yet Implemented** (no device
+binding, kernel/bootloader/IOMMU configuration or VM modification is performed by
+YaIST for these — planning documentation only):
+
+### GPU Passthrough — Planned — Not Yet Implemented
+
+Dedicated GPU passthrough management module for KVM/QEMU/libvirt virtual machines.
+Planned capabilities:
+
+- GPU discovery and identification
+- IOMMU availability detection
+- IOMMU group inspection
+- GPU and associated audio function identification
+- VFIO driver binding and unbinding
+- GPU assignment to virtual machines
+- GPU removal from virtual machines
+- host and guest GPU allocation management
+- passthrough compatibility checks
+- configuration persistence and restoration
+
+### PCIe Passthrough — Planned — Not Yet Implemented
+
+General-purpose PCIe device passthrough management module. Planned device support:
+SATA and SAS storage controllers, Host Bus Adapters (HBAs), NVMe controllers,
+network interface cards, USB controllers and other compatible PCIe devices.
+Planned capabilities:
+
+- PCIe device enumeration
+- PCI address and device identification
+- IOMMU group inspection
+- host driver identification
+- VFIO device assignment
+- VM device attachment and detachment
+- device configuration persistence
+- device restoration to the host
+
+---
+
 ## Architecture
 
 ```
