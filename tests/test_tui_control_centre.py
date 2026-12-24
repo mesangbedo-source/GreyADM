@@ -26,8 +26,8 @@ class ControlCentreTest(unittest.TestCase):
 
     # -- launch / rendering ------------------------------------------------
     def test_launches_and_shows_unified_branding(self):
-        self.assertTrue(self.app.wait_for("YaiST Control Centre"),
-                        "title bar must read 'YaiST Control Centre'")
+        self.assertTrue(self.app.wait_for("YaIST Control Centre"),
+                        "title bar must read 'YaIST Control Centre'")
         self.assertFalse(self.app.has("Stadmin"),
                          "no STAdmin branding may appear in the TUI")
         self.assertTrue(self.app.has("Categories"))
@@ -128,7 +128,7 @@ class ControlCentreTest(unittest.TestCase):
         self.assertTrue(self.app.alive())
         self.app.send(ESC)
         self.app.send(ESC)
-        self.assertTrue(self.app.wait_for("YaiST Control Centre"))
+        self.assertTrue(self.app.wait_for("YaIST Control Centre"))
         self.assertTrue(self.app.alive())
 
     # -- resize ------------------------------------------------------------
@@ -145,7 +145,7 @@ class ControlCentreTest(unittest.TestCase):
         self.app.wait_for("terminal too small")
         self.app.resize(100, 30)
         self.app.send(ESC)
-        self.assertTrue(self.app.wait_for("YaiST Control Centre"),
+        self.assertTrue(self.app.wait_for("YaIST Control Centre"),
                         "app must recover after the terminal grows again")
         self.assertTrue(self.app.alive())
 

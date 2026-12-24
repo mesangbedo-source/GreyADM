@@ -370,7 +370,7 @@ def assert_destructive_safe(dev: str, op: str = "operation",
         why = "operating-system/boot disk" if is_os_disk(n) else "protected disk"
         raise ValidationError(
             f"refusing {op} on {dev}: {dev} is on the {why}; "
-            f"YaiST protects the OS disk from destructive storage operations")
+            f"YaIST protects the OS disk from destructive storage operations")
 
 
 def describe_target(dev: str) -> dict:

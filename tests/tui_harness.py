@@ -7,7 +7,7 @@ interface rather than by inspecting source code.
 Usage:
     from tui_harness import TuiApp
     with TuiApp(["-m", "yaist"]) as app:
-        app.wait_for("YaiST Control Centre")
+        app.wait_for("YaIST Control Centre")
         app.send("j")                      # move down
         app.wait_for("Storage")
 """

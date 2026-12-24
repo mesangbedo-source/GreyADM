@@ -45,7 +45,7 @@ def _refuse(stdscr, dev: str, op: str) -> bool:
                else "a protected disk")
         message_box(stdscr, "Operation refused",
                     [f"{dev} is on {why}.",
-                     "YaiST protects the OS disk from destructive storage "
+                     "YaIST protects the OS disk from destructive storage "
                      "operations."], True)
         return True
     return False

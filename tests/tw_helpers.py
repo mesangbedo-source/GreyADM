@@ -64,7 +64,7 @@ class App:
         cwd = "/" if launch else SRC
         await self.tui.start(cmd, cwd=cwd,
                              cols=self.cols, rows=self.nrows, env=env, **kw)
-        await self.tui.wait_for_text("YaiST Control Centre", timeout=15)
+        await self.tui.wait_for_text("YaIST Control Centre", timeout=15)
         # the title is painted before both panes; wait for the category list
         await self.wait_until(lambda: self.pane_labels("cats") or None, timeout=10)
 
@@ -184,7 +184,7 @@ class App:
 
     @property
     def in_centre(self) -> bool:
-        return "YaiST Control Centre" in self.rows()[0]
+        return "YaIST Control Centre" in self.rows()[0]
 
     async def back_to_centre(self) -> None:
         for _ in range(8):
@@ -207,7 +207,7 @@ class App:
             parts = re.split(r"  +", body.strip(), maxsplit=1)
             label = parts[0].strip()
             desc = parts[1].strip() if len(parts) > 1 else ""
-            if label and not label.startswith("YaiST"):
+            if label and not label.startswith("YaIST"):
                 out.append((label, desc))
         return out
 

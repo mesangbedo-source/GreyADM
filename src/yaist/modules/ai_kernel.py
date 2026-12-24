@@ -183,7 +183,7 @@ def _prepare_patches(ctx: ModuleContext) -> None:
         message_box(ctx.stdscr, "Patch preparation",
                     [f"no patches in {PATCHDIR}",
                      "Place official/user patches there (file must exist;",
-                     "YaiST never invents patch content)."], colors_ok)
+                     "YaIST never invents patch content)."], colors_ok)
         return
     src = _src_dir()
     if not src:
@@ -398,7 +398,7 @@ def _secure_boot(ctx: ModuleContext) -> None:
     lines.append("current kernel module signing config:")
     lines.append(cfgtxt.strip() or "(none found)")
     lines.append("")
-    lines.append("YaiST does not disable Secure Boot or change signing "
+    lines.append("YaIST does not disable Secure Boot or change signing "
                  "configurations. If the new kernel must boot with Secure "
                  "Boot enabled, sign its modules (CONFIG_MODULE_SIG_KEY) or "
                  "enroll the signing key via MOK yourself.")
@@ -438,9 +438,9 @@ def _logs_rollback(ctx: ModuleContext) -> None:
         "",
         "Rollback instructions:",
         "- The running kernel and all existing kernels are preserved.",
-        "- GRUB default entry and timeout are never modified by YaiST.",
+        "- GRUB default entry and timeout are never modified by YaIST.",
         "- To roll back: reboot and select the previous kernel in GRUB.",
-        "- No automatic reboot is ever performed by YaiST.",
+        "- No automatic reboot is ever performed by YaIST.",
     ], ctx._colors)
 
 

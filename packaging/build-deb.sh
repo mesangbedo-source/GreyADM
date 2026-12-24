@@ -27,9 +27,9 @@ chmod 755 "$BUILD/usr/bin/yaist"
 cat > "$BUILD/usr/share/applications/yaist.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=YaiST System Administration
+Name=YaIST System Administration
 Comment=Yet another Intelligent Setup Tool - NCurses system administration centre
-Exec=xfce4-terminal --title="YaiST System Administration" -x /usr/bin/python3 -m yaist
+Exec=xfce4-terminal --title="YaIST System Administration" -x /usr/bin/python3 -m yaist
 Icon=utilities-system-settings
 Terminal=false
 Categories=System;Settings;
@@ -49,7 +49,7 @@ Recommends: lvm2
 Conflicts: stadmin (<< 0.4.0)
 Replaces: stadmin (<< 0.4.0)
 Maintainer: local <root@localhost>
-Description: YaiST - Yet another Intelligent Setup Tool
+Description: YaIST - Yet another Intelligent Setup Tool
  YaST-inspired NCurses system administration suite for Debian and
  Ubuntu based systems. Conventional and AI-assisted administration,
  SSH remote management, storage/software/hardware modules. All

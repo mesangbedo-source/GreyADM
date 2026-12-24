@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 VERSION="${1:-0.4.3}"
 ARCH=x86_64
-NAME=YaiST
+NAME=YaIST
 APPID=org.yaist.YaiST
 STAGE="build/appimage"
 AI="$STAGE/${NAME}-${VERSION}-${ARCH}.AppImage"

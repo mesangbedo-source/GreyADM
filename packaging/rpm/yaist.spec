@@ -13,7 +13,7 @@
 Name:           yaist
 Version:        0.4.4
 Release:        1%{?dist}
-Summary:        YaiST - Yet another Intelligent Setup Tool
+Summary:        YaIST - Yet another Intelligent Setup Tool
 License:        LicenseRef-Project-License-Undeclared
 BuildArch:      noarch
 Source0:        %{name}-%{version}.tar.gz
@@ -50,7 +50,7 @@ install -d %{buildroot}/usr/share/applications
 cat > %{buildroot}/usr/share/applications/yaist.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=YaiST System Administration
+Name=YaIST System Administration
 Comment=Yet another Intelligent Setup Tool - NCurses administration centre
 Exec=/usr/bin/yaist
 Icon=utilities-system-settings

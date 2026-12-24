@@ -83,7 +83,7 @@ def _run_monitor(ctx: ModuleContext, binary: str, title: str,
         if rc0 != 0:
             message_box(ctx.stdscr, title,
                         [f"{title} requires root privileges.",
-                         "Start YaiST with sudo, or ask an administrator to add a",
+                         "Start YaIST with sudo, or ask an administrator to add a",
                          "sudoers rule for this tool."], colors_ok)
             return
         argv = ["sudo", "-n", path]

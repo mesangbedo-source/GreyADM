@@ -104,7 +104,7 @@ def _remote_virt_flow(ctx: ModuleContext) -> None:
     message_box(ctx.stdscr, "Remote libvirt",
                 [f"connection URI: {uri}",
                  "virsh runs locally and tunnels over SSH; the remote host "
-                 "needs libvirtd only (no virt-manager, no YaiST)."],
+                 "needs libvirtd only (no virt-manager, no YaIST)."],
                 colors_ok)
     while True:
         items = [("Virtual machines", "virsh list --all"),

@@ -231,7 +231,7 @@ PROFILE_CHUNK = 100  # ops validation limit is 200 packages per operation
 
 def export_profile_lines(names: list[str], host: str = "") -> str:
     import time
-    header = [f"# YaiST package profile",
+    header = [f"# YaIST package profile",
               f"# host: {host or '(local)'}",
               f"# date: {time.strftime('%Y-%m-%d %H:%M:%S')}",
               "# format: one package name per line; '#' comments ignored"]
@@ -355,7 +355,7 @@ def _codecs(ctx: ModuleContext) -> None:
     if "fedora" in did or "rhel" in did:
         lines += ["", "note: Fedora ships the free codec variants only;",
                   "encumbered codecs (ffmpeg, ugly plugins) require RPM Fusion."]
-    lines += ["", "Installation happens on the local YaiST host via "
+    lines += ["", "Installation happens on the local YaIST host via "
               "the approved ops backend."]
     message_box(ctx.stdscr, "Multimedia codecs", lines, colors_ok)
     if confirm(ctx.stdscr, "Install codec packages now?", colors_ok):

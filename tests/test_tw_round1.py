@@ -112,7 +112,7 @@ DESTRUCTIVE = {
 async def test_launch_and_branding():
     app = await session_app()
     try:
-        assert "YaiST Control Centre" in app.rows()[0]
+        assert "YaIST Control Centre" in app.rows()[0]
         assert "[Host:" in app.text()
         assert app.pane_labels("cats")[:1] == ["Storage"]
     finally:
@@ -182,7 +182,7 @@ async def test_resize_smaller_then_larger():
         assert app.alive()
         await app.tui.resize(140, 40)
         await app.settle(200)
-        assert "YaiST Control Centre" in app.rows()[0]
+        assert "YaIST Control Centre" in app.rows()[0]
     finally:
         await app.tui.stop()
 

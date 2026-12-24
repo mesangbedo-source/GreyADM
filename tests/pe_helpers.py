@@ -73,7 +73,7 @@ class YaiST:
     # -- io -------------------------------------------------------------
     def start(self):
         self._pump(2.0)
-        assert b"YaiST Control Centre" in self.buf, "control centre did not start"
+        assert b"YaIST Control Centre" in self.buf, "control centre did not start"
 
 
     def _pump(self, seconds: float = 0.5) -> bytes:
@@ -158,7 +158,7 @@ class YaiST:
         self.send(ESC, wait=ESC_WAIT)
 
     def in_centre(self) -> bool:
-        return "YaiST Control Centre" in self.text
+        return "YaIST Control Centre" in self.text
 
     def in_categories_pane(self) -> bool:
         """The '[h]hosts' hint is only drawn while the categories pane is active."""

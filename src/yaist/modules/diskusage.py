@@ -48,7 +48,7 @@ def run_diskusage(ctx: ModuleContext) -> None:
         return
     message_box(ctx.stdscr, "Disk usage (read-only analysis)",
                 [f"{r[0]}: {r[1]}" for r in rows] +
-                ["", "Analysis only — nothing is deleted by YaiST."],
+                ["", "Analysis only — nothing is deleted by YaIST."],
                 colors_ok)
     items = [("AI analyze (AI OK)", "LLM explains the usage"),
              ("Back", "")]
@@ -63,4 +63,4 @@ def run_diskusage(ctx: ModuleContext) -> None:
 
 
 register_module("diskusage", "Storage", "Disk Usage Analysis",
-                "Read-only space analysis (MX Cleanup-inspired)", run_diskusage)
+                "Read-only disk space analysis", run_diskusage)

@@ -82,7 +82,7 @@ def open_mod(a: YaiST, cat: str, title: str):
 # ------------------------------------------------------------- control centre
 def test_launch_branding(app):
     assert app.in_centre()
-    assert "YaiST Control Centre" in app.text
+    assert "YaIST Control Centre" in app.text
     assert "[Host:" in app.text
     assert app.selected_category(ORDER) == 0
 

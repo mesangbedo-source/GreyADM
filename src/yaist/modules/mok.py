@@ -170,7 +170,7 @@ def _enroll(ctx: ModuleContext) -> None:
     if pw_rc != 0:
         message_box(ctx.stdscr, "Enroll MOK",
                     [f"mokutil --import failed (rc={pw_rc}); nothing was "
-                     "requested. No password was recorded by YaiST."],
+                     "requested. No password was recorded by YaIST."],
                     colors_ok)
         return
     rc_n, pending_list, _ = run(["mokutil", "--list-new"], timeout=15)
@@ -178,7 +178,7 @@ def _enroll(ctx: ModuleContext) -> None:
         message_box(ctx.stdscr, "Enroll MOK",
                     details + ["", "OK: enrollment request is PENDING.",
                      "", "To complete it:",
-                     "1. Reboot the machine (YaiST never reboots for you).",
+                     "1. Reboot the machine (YaIST never reboots for you).",
                      "2. In MokManager choose 'Enroll MOK' -> Continue ->",
                      "   enter the one-time password -> Yes -> reboot.",
                      "3. Afterwards re-check with 'Verify MOK Enrollment'."],
@@ -212,7 +212,7 @@ def _verify(ctx: ModuleContext) -> None:
         lines.append("The certificate is enrolled and active.")
     elif enrolled is False:
         lines.append("Not enrolled. If an import request was made, complete "
-                     "it in MokManager at the next reboot (YaiST never "
+                     "it in MokManager at the next reboot (YaIST never "
                      "reboots automatically).")
     message_box(ctx.stdscr, "Verify MOK enrollment", lines, colors_ok)
 

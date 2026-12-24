@@ -135,7 +135,7 @@ def _control_centre(stdscr, snap: dict) -> None:
         # title bar (host shown prominently to avoid wrong-target execution)
         from yaist.core import remote as _remote
         from yaist.modules import base as _basemod
-        title = "YaiST Control Centre"
+        title = "YaIST Control Centre"
         host_txt = f"[Host: {_basemod.host_label()}] [h]osts"
         stdscr.addnstr(0, 1, title[:w - 2], w - 2,
                        attr_color(stdscr, colors_ok, 5, True))

@@ -66,7 +66,7 @@ def run_rescuescan(ctx: ModuleContext) -> None:
             ("distro", 24)]
     message_box(ctx.stdscr, "Detected Linux installations (read-only)",
                 ["  ".join(r) for r in enriched] +
-                ["", "Detection only — YaiST does not chroot, mount or "
+                ["", "Detection only — YaIST does not chroot, mount or "
                      "modify anything."], colors_ok)
 
 
