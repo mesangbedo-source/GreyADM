@@ -1,4 +1,4 @@
-"""Read-only smoke tests for yaist probes against the live host.
+"""Read-only smoke tests for greyadm probes against the live host.
 
 These tests must never mutate anything. They assert contracts (shape/type),
 not specific storage contents.
@@ -12,9 +12,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.inventory import collect_snapshot  # noqa: E402
-from yaist.probes import PROBES  # noqa: E402
-from yaist.render import render  # noqa: E402
+from greyadm.inventory import collect_snapshot  # noqa: E402
+from greyadm.probes import PROBES  # noqa: E402
+from greyadm.render import render  # noqa: E402
 
 
 class ProbeContractTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class ProbeContractTests(unittest.TestCase):
                 json.dumps(payload)  # must be JSON-serializable
 
     def test_disks_shape(self):
-        from yaist.probes import disks
+        from greyadm.probes import disks
         p = disks.collect()
         if p["available"]:
             self.assertIsInstance(p["disks"], list)
@@ -38,7 +38,7 @@ class ProbeContractTests(unittest.TestCase):
                 self.assertIsInstance(d["partitions"], list)
 
     def test_mounts_shape(self):
-        from yaist.probes import mounts
+        from greyadm.probes import mounts
         p = mounts.collect()
         if p["available"]:
             targets = [m["target"] for m in p["mounts"]]
@@ -50,7 +50,8 @@ class SnapshotTests(unittest.TestCase):
     def test_snapshot_renders(self):
         snap = collect_snapshot()
         text = render(snap)
-        self.assertIn("yaist read-only inventory", text)
+        from greyadm import __version__
+        self.assertIn(f"greyadm {__version__} read-only inventory", text)
         self.assertEqual(len(snap["probes"]), len(PROBES))
 
 

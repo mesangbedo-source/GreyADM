@@ -1,6 +1,6 @@
 """Round 1 — end-to-end functional tests driven by **tuiwright**.
 
-Every test drives the real YaiST ncurses TUI under a PTY with keyboard
+Every test drives the real GreyADM ncurses TUI under a PTY with keyboard
 injection only (no source inspection, no direct function calls).  Where an
 independent system command can confirm what the screen claims, the test
 asserts against that command's output rather than the app's own message.
@@ -9,7 +9,7 @@ Environment notes (measured, not assumed):
 * ``TERM=linux`` is used because this host's ``xterm-256color`` terminfo
   maps the plain Down key to ``\\E[1;2B``; with it, ncurses never assembles
   ``\\E[B`` and every arrow key degrades to a bare ESC.  Host quirk, not a
-  YaiST bug.
+  GreyADM bug.
 * Destructive operations (partitioning, formatting, pool destruction,
   package install/upgrade, MOK enrolment, kernel builds) are deliberately
   NOT exercised; they are listed in ``DESTRUCTIVE`` and reported as
@@ -47,7 +47,7 @@ def _zfs_functional() -> bool:
     src = str(Path(__file__).resolve().parent.parent / "src")
     if src not in sys.path:
         sys.path.insert(0, src)
-    from yaist.probes.zfs import collect
+    from greyadm.probes.zfs import collect
     return bool(collect().get("available"))
 
 
@@ -112,7 +112,7 @@ DESTRUCTIVE = {
 async def test_launch_and_branding():
     app = await session_app()
     try:
-        assert "YaIST Control Centre" in app.rows()[0]
+        assert "GreyADM Control Centre" in app.rows()[0]
         assert "[Host:" in app.text()
         assert app.pane_labels("cats")[:1] == ["Storage"]
     finally:
@@ -182,7 +182,7 @@ async def test_resize_smaller_then_larger():
         assert app.alive()
         await app.tui.resize(140, 40)
         await app.settle(200)
-        assert "YaIST Control Centre" in app.rows()[0]
+        assert "GreyADM Control Centre" in app.rows()[0]
     finally:
         await app.tui.stop()
 

@@ -1,9 +1,9 @@
 """Zoned/SMR integration test on a guest-local null_blk emulation (opt-in).
 
 Creates a host-managed zoned RAM disk (null_blk, virtual only — no real
-storage is touched), then exercises yaist's zoned probe + ops against it:
+storage is touched), then exercises greyadm's zoned probe + ops against it:
 
-    YAIST_INTEGRATION_ZONED=1 pytest tests/integration_zoned.py
+    GREYADM_INTEGRATION_ZONED=1 pytest tests/integration_zoned.py
 
 Requires root (sudo -n) and the null_blk module.  Skipped when the
 environment variable is unset.  Runs ONLY inside the designated VM; the
@@ -20,7 +20,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core.execute import run_helper  # noqa: E402
+from greyadm.core.execute import run_helper  # noqa: E402
 
 DEV = "/dev/nullb0"
 ZONE_SECTORS = 131072  # 64 MiB / 512B
@@ -31,7 +31,7 @@ def _sudo(*argv):
     return p.returncode, p.stdout, p.stderr
 
 
-def _yaist(op, args):
+def _greyadm(op, args):
     payload = json.dumps({"root_check": "yes", "confirm": "YES",
                           "plan": [{"op": op, "args": args}]})
     res = run_helper(["--execute"], stdin=payload)
@@ -39,8 +39,8 @@ def _yaist(op, args):
     return res
 
 
-@unittest.skipUnless(os.environ.get("YAIST_INTEGRATION_ZONED"),
-                     "set YAIST_INTEGRATION_ZONED=1 to run this test")
+@unittest.skipUnless(os.environ.get("GREYADM_INTEGRATION_ZONED"),
+                     "set GREYADM_INTEGRATION_ZONED=1 to run this test")
 class ZonedEmulationIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -64,7 +64,7 @@ class ZonedEmulationIntegration(unittest.TestCase):
         _sudo("rmmod", "null_blk")
 
     def test_probe_sees_emulated_device(self):
-        from yaist.probes import zoned
+        from greyadm.probes import zoned
         snap = zoned.collect()
         self.assertTrue(snap["available"])
         devs = {d["device"]: d["mode"] for d in snap["zoned"]}
@@ -72,9 +72,9 @@ class ZonedEmulationIntegration(unittest.TestCase):
         self.assertEqual(devs[DEV], "host-managed")
 
     def test_report_write_reset_cycle(self):
-        from yaist.core import zoned as zonedmod
+        from greyadm.core import zoned as zonedmod
         # 1. report via the read-only op: 16 zones (1 GiB / 64 MiB)
-        _yaist("zoned_report", {"device": DEV})  # op must succeed
+        _greyadm("zoned_report", {"device": DEV})  # op must succeed
         rc, out, _ = _sudo("blkzone", "report", DEV)
         self.assertEqual(rc, 0)
         zones = zonedmod.parse_report(out)
@@ -91,8 +91,8 @@ class ZonedEmulationIntegration(unittest.TestCase):
         self.assertEqual(zones[0]["wptr"], 32 * 1024 * 1024 // 512)
         self.assertNotEqual(zones[0]["zcond_name"], "em")
 
-        # 3. reset zone 0 via the yaist op -> back to empty
-        _yaist("zoned_reset", {"device": DEV, "start": 0,
+        # 3. reset zone 0 via the greyadm op -> back to empty
+        _greyadm("zoned_reset", {"device": DEV, "start": 0,
                                "length": ZONE_SECTORS})
         rc, out, _ = _sudo("blkzone", "report", DEV)
         zones = zonedmod.parse_report(out)

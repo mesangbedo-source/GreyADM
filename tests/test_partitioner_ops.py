@@ -11,8 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import ops as opsmod  # noqa: E402
-from yaist.core.util import ValidationError  # noqa: E402
+from greyadm.core import ops as opsmod  # noqa: E402
+from greyadm.core.util import ValidationError  # noqa: E402
 
 
 def _prep(op, args):
@@ -265,7 +265,7 @@ class MdOpTests(unittest.TestCase):
         # QA-D8: the guard must receive the removed member so replacing a
         # partition with a sibling partition of the same (non-OS) disk is
         # not refused by the parent-disk rule.
-        from yaist.core import storage_safety
+        from greyadm.core import storage_safety
         with mock.patch.object(storage_safety, "assert_destructive_safe") as m:
             _prep("mdadm_replace", {"device": "/dev/md0",
                                     "old": "/dev/disk/by-id/ata-YAISTEST1-part1",
@@ -291,19 +291,19 @@ class TraversalGuardTests(unittest.TestCase):
     """v_device/v_mountpoint must reject '.'/'..' path components."""
 
     def test_device_traversal_rejected(self):
-        from yaist.core.util import v_device
+        from greyadm.core.util import v_device
         with self.assertRaises(ValidationError):
             v_device("/dev/../etc/passwd")
         with self.assertRaises(ValidationError):
             v_device("/dev/./vdb")
 
     def test_mountpoint_traversal_rejected(self):
-        from yaist.core.util import v_mountpoint
+        from greyadm.core.util import v_mountpoint
         with self.assertRaises(ValidationError):
             v_mountpoint("/mnt/../etc")
 
     def test_valid_paths_still_ok(self):
-        from yaist.core.util import v_device, v_mountpoint
+        from greyadm.core.util import v_device, v_mountpoint
         self.assertEqual(v_device("/dev/disk/by-id/ata-YAISTEST1-part1"), "/dev/disk/by-id/ata-YAISTEST1-part1")
         self.assertEqual(v_device("/dev/mapper/vg-lv"), "/dev/mapper/vg-lv")
         self.assertEqual(v_mountpoint("/mnt/data"), "/mnt/data")

@@ -7,8 +7,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.probes.filesystems import _parse_export  # noqa: E402
-from yaist.probes.raid import _parse_mdstat  # noqa: E402
+from greyadm.probes.filesystems import _parse_export  # noqa: E402
+from greyadm.probes.raid import _parse_mdstat  # noqa: E402
 
 
 class FilesystemParseTests(unittest.TestCase):

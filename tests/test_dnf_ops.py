@@ -17,8 +17,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import ops as opsmod  # noqa: E402
-from yaist.core.util import ValidationError, v_package  # noqa: E402
+from greyadm.core import ops as opsmod  # noqa: E402
+from greyadm.core.util import ValidationError, v_package  # noqa: E402
 
 DNF_OPS = ["dnf_install", "dnf_remove", "dnf_purge", "dnf_upgrade",
            "dnf_autoremove", "dnf_clean", "dnf_hold", "dnf_unhold",
@@ -163,13 +163,13 @@ class PackageNameCompatTests(unittest.TestCase):
 
 class HelperTimeoutTests(unittest.TestCase):
     def test_run_helper_default_timeout_unchanged(self):
-        from yaist.core import execute
+        from greyadm.core import execute
         sig = inspect.signature(execute.run_helper)
         self.assertIn("timeout", sig.parameters)
         self.assertEqual(sig.parameters["timeout"].default, 120)
 
     def test_dnf_transaction_ops_have_extended_client_wait(self):
-        from yaist.modules import base
+        from greyadm.modules import base
         overrides = getattr(base, "OP_TIMEOUT_OVERRIDES", None)
         self.assertIsNotNone(overrides, "base.OP_TIMEOUT_OVERRIDES missing")
         for op in ("dnf_install", "dnf_upgrade", "dnf_remove"):
@@ -188,7 +188,7 @@ class SoftwareModuleRoutingTests(unittest.TestCase):
                     "apt_unhold", "apt_update", "apt_upgrade", "apt_clean"]
 
     def test_route_map_covers_module_ops(self):
-        from yaist.modules import software
+        from greyadm.modules import software
         route = getattr(software, "_OP_ROUTE", None)
         self.assertIsNotNone(route, "software._OP_ROUTE missing")
         opsmod.load_operations()
@@ -196,19 +196,19 @@ class SoftwareModuleRoutingTests(unittest.TestCase):
             self.assertIn(apt_op, route)
             self.assertIn(route[apt_op], opsmod.REGISTRY)
 
-    @mock.patch("yaist.modules.software._pkg_backend", return_value="rpm")
+    @mock.patch("greyadm.modules.software._pkg_backend", return_value="rpm")
     def test_op_for_routes_on_rpm(self, _mock):
-        from yaist.modules import software
+        from greyadm.modules import software
         self.assertEqual(software._op_for("apt_install"), "dnf_install")
         self.assertEqual(software._op_for("apt_clean"), "dnf_clean")
 
-    @mock.patch("yaist.modules.software._pkg_backend", return_value="apt")
+    @mock.patch("greyadm.modules.software._pkg_backend", return_value="apt")
     def test_op_for_passthrough_on_apt(self, _mock):
-        from yaist.modules import software
+        from greyadm.modules import software
         self.assertEqual(software._op_for("apt_install"), "apt_install")
 
     def test_pkg_backend_selection(self):
-        from yaist.modules import software
+        from greyadm.modules import software
         with mock.patch.object(software, "have",
                                side_effect=lambda b: b == "rpm"):
             self.assertEqual(software._pkg_backend(), "rpm")
@@ -223,7 +223,7 @@ class SoftwareModuleRoutingTests(unittest.TestCase):
 
 class CodecAndRepoBranchTests(unittest.TestCase):
     def test_codec_packages_fedora_branch(self):
-        from yaist.modules.software import codec_packages
+        from greyadm.modules.software import codec_packages
         pkgs = codec_packages("fedora")
         self.assertIn("gstreamer1-plugins-base", pkgs)
         self.assertIn("ffmpeg-free", pkgs)
@@ -235,7 +235,7 @@ class CodecAndRepoBranchTests(unittest.TestCase):
 
     def test_repo_list_matches_backend(self):
         import glob
-        from yaist.modules import software
+        from greyadm.modules import software
         backend = software._pkg_backend()
         repos = software._repo_list(software.ModuleContext(None))
         paths = [r["path"] for r in repos]
@@ -268,7 +268,7 @@ class RpmInstallLocalTests(unittest.TestCase):
         import tempfile
         with tempfile.NamedTemporaryFile(suffix=".rpm") as tf:
             for bad in ("relative.rpm", tf.name + ".deb",
-                        "/nonexistent/yaist-test.rpm", "/tmp/../etc/passwd.rpm"):
+                        "/nonexistent/greyadm-test.rpm", "/tmp/../etc/passwd.rpm"):
                 with self.assertRaises(ValidationError, msg=bad):
                     _prep("rpm_install_local", {"path": bad})
 
@@ -290,11 +290,11 @@ class AiRoutingTests(unittest.TestCase):
         opsmod.load_operations()
 
     def _backend(self, name):
-        from yaist.modules import software
+        from greyadm.modules import software
         return mock.patch.object(software, "_pkg_backend", return_value=name)
 
     def test_ai_deps_lists(self):
-        from yaist.modules import ai_deps
+        from greyadm.modules import ai_deps
         self.assertEqual(ai_deps.DEPS_OPS,
                          ["apt_repair", "apt_install", "dpkg_configure"])
         self.assertEqual(sorted(ai_deps.DESTRUCTIVE_OPS),
@@ -307,7 +307,7 @@ class AiRoutingTests(unittest.TestCase):
                 self.assertIn(op, opsmod.REGISTRY)
 
     def test_ai_updates_lists(self):
-        from yaist.modules import ai_updates
+        from greyadm.modules import ai_updates
         self.assertEqual(ai_updates.APT_OPS,
                          ["apt_update", "apt_upgrade", "apt_install",
                           "apt_repair", "dpkg_configure", "apt_hold",
@@ -320,7 +320,7 @@ class AiRoutingTests(unittest.TestCase):
                 self.assertIn(op, opsmod.REGISTRY)
 
     def test_ai_kernel_helpers(self):
-        from yaist.modules import ai_kernel
+        from greyadm.modules import ai_kernel
         self.assertEqual(ai_kernel.BUILD_DEPS,
                          ["build-essential", "flex", "bison", "libssl-dev",
                           "libelf-dev", "bc", "kmod", "cpio", "fakeroot",
@@ -364,7 +364,7 @@ class InitramfsDracutTests(unittest.TestCase):
                          ["update-initramfs", "-u", "-k", "6.8.0"])
 
     def test_route_and_op_for(self):
-        from yaist.modules import software
+        from greyadm.modules import software
         self.assertEqual(software._OP_ROUTE["initramfs_update"],
                          "initramfs_update_dracut")
         self.assertIn("initramfs_update_dracut", opsmod.REGISTRY)
@@ -377,7 +377,7 @@ class InitramfsDracutTests(unittest.TestCase):
 
     def test_bootloader_imports_clean(self):
         # bootloader routes through software._op_for; import must not cycle.
-        from yaist.modules import bootloader  # noqa: F401
+        from greyadm.modules import bootloader  # noqa: F401
 
 
 class DnfProxyTests(unittest.TestCase):
@@ -423,14 +423,14 @@ class DnfProxyTests(unittest.TestCase):
     def test_apt_ops_unchanged(self):
         p = _prep("apt_proxy_set", {"url": "http://prox.example:3128"})
         edit = p.actions[0]
-        self.assertEqual(edit.path, "/etc/apt/apt.conf.d/99yaist-proxy")
+        self.assertEqual(edit.path, "/etc/apt/apt.conf.d/99greyadm-proxy")
         content = edit.content if isinstance(edit.content, str) \
             else edit.content.decode()
         self.assertIn('Acquire::http::Proxy "http://prox.example:3128";', content)
         self.assertIn('Acquire::https::Proxy "http://prox.example:3128";', content)
 
     def test_route_and_op_for(self):
-        from yaist.modules import software
+        from greyadm.modules import software
         self.assertEqual(software._OP_ROUTE["apt_proxy_set"], "dnf_proxy_set")
         self.assertEqual(software._OP_ROUTE["apt_proxy_remove"],
                          "dnf_proxy_remove")
@@ -464,7 +464,7 @@ class RepoGpgIntegrityTests(unittest.TestCase):
             open(key, "w").write("fake")
             g, c = self._fixture(td, {"test.repo":
                 "[test]\ngpgcheck=1\ngpgkey=file://" + key + "\n"})
-            from yaist.modules.integrity import verify_repo_gpg
+            from greyadm.modules.integrity import verify_repo_gpg
             lines = verify_repo_gpg(repos_glob=g, conf_path=c)
             self.assertTrue(any(l.startswith("OK: [test]") and
                                 "gpgcheck=on" in l and "key present" in l
@@ -477,9 +477,9 @@ class RepoGpgIntegrityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             g, c = self._fixture(td, {
                 "off.repo": "[off]\ngpgcheck=0\n",
-                "nokey.repo": "[nokey]\ngpgcheck=1\ngpgkey=file:///nonexistent-yaist-key\n",
+                "nokey.repo": "[nokey]\ngpgcheck=1\ngpgkey=file:///nonexistent-greyadm-key\n",
             })
-            from yaist.modules.integrity import verify_repo_gpg
+            from greyadm.modules.integrity import verify_repo_gpg
             lines = verify_repo_gpg(repos_glob=g, conf_path=c)
             self.assertTrue(any(l.startswith("UNVERIFIED: [off]") and
                                 "gpgcheck=off" in l for l in lines), lines)
@@ -491,7 +491,7 @@ class RepoGpgIntegrityTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             g, c = self._fixture(td, {"d.repo": "[d]\n"}, conf="gpgcheck=1\n")
-            from yaist.modules.integrity import verify_repo_gpg
+            from greyadm.modules.integrity import verify_repo_gpg
             lines = verify_repo_gpg(repos_glob=g, conf_path=c)
             self.assertTrue(any(l.startswith("OK: [d]") and
                                 "gpgcheck=on" in l for l in lines), lines)
@@ -502,7 +502,7 @@ class GrubCmdTests(unittest.TestCase):
     hints (F45-D08); the Debian update-grub path stays byte-identical."""
 
     def _cmd(self, which_map, grub2_dir=False):
-        from yaist.core import ops_system
+        from greyadm.core import ops_system
         with mock.patch.object(ops_system.shutil, "which",
                                side_effect=lambda b: which_map.get(b)), \
              mock.patch.object(ops_system.os.path, "isdir",
@@ -528,7 +528,7 @@ class GrubCmdTests(unittest.TestCase):
     def test_grubenv_fallback_paths(self):
         # B relay: the grub-editenv fallbacks must follow the same
         # /boot/grub2 vs /boot/grub detection as grub.cfg (F45-D07).
-        from yaist.core import ops_system
+        from greyadm.core import ops_system
         with mock.patch.object(ops_system.shutil, "which", return_value=None), \
              mock.patch.object(ops_system.os.path, "isdir", return_value=True):
             p = ops_system.op_grub_default_entry({"entry": "fedora"})
@@ -555,14 +555,14 @@ class GrubRollbackHintTests(unittest.TestCase):
         import os as _os
         if not _os.path.exists("/etc/default/grub"):
             self.skipTest("no /etc/default/grub on host")
-        from yaist.core import ops_system
+        from greyadm.core import ops_system
         with mock.patch.object(ops_system, "_grub_cmd",
                                return_value=["update-grub"]):
             p = ops_system.op_grub_default_set({"key": "GRUB_DEFAULT",
                                                 "value": "0"})
             self.assertEqual(
                 p.rollback_hint,
-                "Restore /etc/default/grub from /var/backups/yaist and "
+                "Restore /etc/default/grub from /var/backups/greyadm and "
                 "run update-grub.")
         with mock.patch.object(
                 ops_system, "_grub_cmd",

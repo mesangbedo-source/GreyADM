@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import storage_ids  # noqa: E402
+from greyadm.core import storage_ids  # noqa: E402
 
 
 class LinkMapTests(unittest.TestCase):
@@ -72,7 +72,7 @@ class FsRefTests(unittest.TestCase):
 
 class BuildObjectsTests(unittest.TestCase):
     def test_snapshot_flattened(self):
-        from yaist.modules.storage_inspect import build_objects
+        from greyadm.modules.storage_inspect import build_objects
         snap = {"probes": {
             "disks": {"available": True, "disks": [{
                 "name": "vdb", "path": "/dev/vdb", "model": "V",
@@ -97,7 +97,7 @@ class BuildObjectsTests(unittest.TestCase):
         self.assertTrue(part["id"].endswith("/vdb1"))
 
     def test_empty_snapshot(self):
-        from yaist.modules.storage_inspect import build_objects
+        from greyadm.modules.storage_inspect import build_objects
         self.assertEqual(build_objects({"probes": {}}), [])
 
 
@@ -105,21 +105,21 @@ class DiskIdHardRuleTests(unittest.TestCase):
     """v_diskid: stable disk IDs only, never kernel letters."""
 
     def test_byid_and_byuuid_paths_accepted(self):
-        from yaist.core.storage_ids import v_diskid
+        from greyadm.core.storage_ids import v_diskid
         for ref in ("/dev/disk/by-id/ata-QEMU_HARDDISK_YAISTSATA3",
                     "/dev/disk/by-id/ata-X-part1",
                     "/dev/disk/by-uuid/1234-abcd"):
             self.assertEqual(v_diskid(ref), ref)
 
     def test_non_letter_dev_names_accepted(self):
-        from yaist.core.storage_ids import v_diskid
+        from greyadm.core.storage_ids import v_diskid
         for ref in ("/dev/md0", "/dev/mapper/vg-lv", "/dev/loop0",
                     "/dev/dm-0", "/dev/nullb0"):
             self.assertEqual(v_diskid(ref), ref)
 
     def test_kernel_letters_rejected(self):
-        from yaist.core.storage_ids import v_diskid
-        from yaist.core.util import ValidationError
+        from greyadm.core.storage_ids import v_diskid
+        from greyadm.core.util import ValidationError
         for ref in ("/dev/sda", "/dev/sdb1", "/dev/vda", "/dev/vdb2",
                     "/dev/nvme0n1", "/dev/nvme0n1p1", "/dev/mmcblk0p1",
                     "/dev/hda", "/dev/xvda", "/dev/sr0"):
@@ -127,8 +127,8 @@ class DiskIdHardRuleTests(unittest.TestCase):
                 v_diskid(ref)
 
     def test_traversal_and_empty_rejected(self):
-        from yaist.core.storage_ids import v_diskid
-        from yaist.core.util import ValidationError
+        from greyadm.core.storage_ids import v_diskid
+        from greyadm.core.util import ValidationError
         for ref in ("/dev/disk/by-id/../sda", "/dev/disk/by-id/..",
                     "", "/dev//sda"):
             with self.assertRaises(ValidationError, msg=ref):
@@ -137,7 +137,7 @@ class DiskIdHardRuleTests(unittest.TestCase):
     def test_scsi_debug_emulation_exemption(self):
         # the exemption is sysfs-based: a letter device whose model is
         # scsi_debug passes; anything else with a letter never does.
-        from yaist.core import storage_ids
+        from greyadm.core import storage_ids
         self.assertFalse(storage_ids.is_emulated_disk("/dev/disk/by-id/ata-X"))
         self.assertFalse(storage_ids.is_emulated_disk("/dev/md0"))
         # /dev/sda on this guest is a real (non-emulated) disk

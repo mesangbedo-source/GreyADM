@@ -12,8 +12,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import helper  # noqa: E402
-from yaist.core.ops import Cmd, FileEdit, Pipeline, Prepared  # noqa: E402
+from greyadm.core import helper  # noqa: E402
+from greyadm.core.ops import Cmd, FileEdit, Pipeline, Prepared  # noqa: E402
 
 
 class RunCmdTests(unittest.TestCase):
@@ -44,7 +44,7 @@ class RunCmdTests(unittest.TestCase):
             os.unlink(path)
 
     def test_missing_binary(self):
-        ok, err, out = helper._run_cmd(Cmd(["yaist-definitely-not-a-binary"]))
+        ok, err, out = helper._run_cmd(Cmd(["greyadm-definitely-not-a-binary"]))
         self.assertFalse(ok)
         self.assertIn("not found", err)
         self.assertEqual(out, "")

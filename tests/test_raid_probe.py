@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.probes import raid  # noqa: E402
+from greyadm.probes import raid  # noqa: E402
 
 MDSTAT_SAMPLE = """\
 Personal Spaces : inactive sdb1[1] sda1[0] (S)

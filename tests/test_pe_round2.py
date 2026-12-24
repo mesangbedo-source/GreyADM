@@ -1,4 +1,4 @@
-"""Round 2 — pexpect-driven end-to-end tests for the YaiST TUI.
+"""Round 2 — pexpect-driven end-to-end tests for the GreyADM TUI.
 
 Independent second driver (see `pe_helpers`): pexpect owns the PTY, pyte
 only renders it.  Same safety rules as Round 1 — no destructive storage,
@@ -15,8 +15,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from pe_helpers import YaiST, sh          # noqa: E402
-from yaist.modules import MODULES, categories, load_all   # noqa: E402
+from pe_helpers import GreyADM, sh          # noqa: E402
+from greyadm.modules import MODULES, categories, load_all   # noqa: E402
 
 load_all()
 ORDER = categories()
@@ -34,7 +34,7 @@ def _zfs_functional() -> bool:
     and the ZFS module then exits by design with a notice — so tests that
     expect the ZFS menu must skip.
     """
-    from yaist.probes.zfs import collect
+    from greyadm.probes.zfs import collect
     return bool(collect().get("available"))
 
 # Backend detection mirrors software._pkg_backend() (a534761 pattern):
@@ -70,19 +70,19 @@ SAFE = {
 
 @pytest.fixture
 def app():
-    a = YaiST()
+    a = GreyADM()
     yield a
     a.close()
 
 
-def open_mod(a: YaiST, cat: str, title: str):
+def open_mod(a: GreyADM, cat: str, title: str):
     a.open_module(title, ORDER, cat, MODS[cat])
 
 
 # ------------------------------------------------------------- control centre
 def test_launch_branding(app):
     assert app.in_centre()
-    assert "YaIST Control Centre" in app.text
+    assert "GreyADM Control Centre" in app.text
     assert "[Host:" in app.text
     assert app.selected_category(ORDER) == 0
 
@@ -102,7 +102,7 @@ def test_cursor_keys(app, key):
 
 def test_all_categories_list_expected_modules(app):
     for cat in ORDER:
-        a = YaiST()
+        a = GreyADM()
         try:
             a.goto_category(cat, ORDER)
             rows = [r for r in a._screen.display[2:20]

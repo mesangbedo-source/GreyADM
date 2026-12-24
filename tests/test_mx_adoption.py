@@ -10,9 +10,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.modules import categories, get, load_all  # noqa: E402
-from yaist.modules import integrity, rescuescan  # noqa: E402
-from yaist.modules.software import (  # noqa: E402
+from greyadm.modules import categories, get, load_all  # noqa: E402
+from greyadm.modules import integrity, rescuescan  # noqa: E402
+from greyadm.modules.software import (  # noqa: E402
     chunk_packages, codec_packages, export_profile_lines, parse_profile,
 )
 

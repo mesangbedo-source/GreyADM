@@ -1,4 +1,4 @@
-"""Unit tests for yaist.core.storage_safety (read-only logic; no disk mutation).
+"""Unit tests for greyadm.core.storage_safety (read-only logic; no disk mutation).
 
 Two layers:
 * deterministic tests that mock /proc parsing and the protection set, so the
@@ -14,8 +14,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import storage_safety as ss  # noqa: E402
-from yaist.core.util import ValidationError  # noqa: E402
+from greyadm.core import storage_safety as ss  # noqa: E402
+from greyadm.core.util import ValidationError  # noqa: E402
 
 
 class PureParsingTests(unittest.TestCase):

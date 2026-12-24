@@ -45,20 +45,20 @@ def clean(data: bytes) -> str:
     return ANSI.sub(b"", data).decode("utf-8", "replace")
 
 
-class YaiST:
+class GreyADM:
     def __init__(self, cols: int = 140, rows: int = 40):
-        # Phase-8b executable discipline: YAIST_E2E_LAUNCH runs the
+        # Phase-8b executable discipline: GREYADM_E2E_LAUNCH runs the
         # INSTALLED package (launcher sets its own PYTHONPATH); default is
-        # the source checkout (venv python -m yaist, cwd=SRC).
+        # the source checkout (venv python -m greyadm, cwd=SRC).
         env = {"TERM": "linux", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
                "LANG": "C.UTF-8", "HOME": str(Path.home())}
-        launch = os.environ.get("YAIST_E2E_LAUNCH")
+        launch = os.environ.get("GREYADM_E2E_LAUNCH")
         if launch:
             self.child = pexpect.spawn(launch, cwd="/",
                                        dimensions=(rows, cols),
                                        encoding=None, timeout=30, env=env)
         else:
-            self.child = pexpect.spawn(sys.executable, ["-m", "yaist"],
+            self.child = pexpect.spawn(sys.executable, ["-m", "greyadm"],
                                        cwd=SRC, dimensions=(rows, cols),
                                        encoding=None, timeout=30, env=env)
         # pexpect drives the PTY; pyte only renders it into a cell grid so
@@ -73,7 +73,7 @@ class YaiST:
     # -- io -------------------------------------------------------------
     def start(self):
         self._pump(2.0)
-        assert b"YaIST Control Centre" in self.buf, "control centre did not start"
+        assert b"GreyADM Control Centre" in self.buf, "control centre did not start"
 
 
     def _pump(self, seconds: float = 0.5) -> bytes:
@@ -158,7 +158,7 @@ class YaiST:
         self.send(ESC, wait=ESC_WAIT)
 
     def in_centre(self) -> bool:
-        return "YaIST Control Centre" in self.text
+        return "GreyADM Control Centre" in self.text
 
     def in_categories_pane(self) -> bool:
         """The '[h]hosts' hint is only drawn while the categories pane is active."""

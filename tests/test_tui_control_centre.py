@@ -1,4 +1,4 @@
-"""End-to-end TUI navigation tests for the YaiST control centre.
+"""End-to-end TUI navigation tests for the GreyADM control centre.
 
 Every test drives the real ncurses application inside a PTY and injects
 keystrokes; nothing is inferred from source inspection alone.
@@ -19,15 +19,15 @@ from tui_harness import (  # noqa: E402
 
 class ControlCentreTest(unittest.TestCase):
     def setUp(self):
-        self.app = TuiApp(["-m", "yaist"]).start()
+        self.app = TuiApp(["-m", "greyadm"]).start()
 
     def tearDown(self):
         self.app.close()
 
     # -- launch / rendering ------------------------------------------------
     def test_launches_and_shows_unified_branding(self):
-        self.assertTrue(self.app.wait_for("YaIST Control Centre"),
-                        "title bar must read 'YaIST Control Centre'")
+        self.assertTrue(self.app.wait_for("GreyADM Control Centre"),
+                        "title bar must read 'GreyADM Control Centre'")
         self.assertFalse(self.app.has("Stadmin"),
                          "no STAdmin branding may appear in the TUI")
         self.assertTrue(self.app.has("Categories"))
@@ -128,7 +128,7 @@ class ControlCentreTest(unittest.TestCase):
         self.assertTrue(self.app.alive())
         self.app.send(ESC)
         self.app.send(ESC)
-        self.assertTrue(self.app.wait_for("YaIST Control Centre"))
+        self.assertTrue(self.app.wait_for("GreyADM Control Centre"))
         self.assertTrue(self.app.alive())
 
     # -- resize ------------------------------------------------------------
@@ -145,7 +145,7 @@ class ControlCentreTest(unittest.TestCase):
         self.app.wait_for("terminal too small")
         self.app.resize(100, 30)
         self.app.send(ESC)
-        self.assertTrue(self.app.wait_for("YaIST Control Centre"),
+        self.assertTrue(self.app.wait_for("GreyADM Control Centre"),
                         "app must recover after the terminal grows again")
         self.assertTrue(self.app.alive())
 

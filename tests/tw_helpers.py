@@ -2,7 +2,7 @@
 
 tuiwright runs the app under a real PTY with a *pyte* terminal emulator.
 Two emulator limitations were measured and are worked around here rather
-than being reported as YaiST defects:
+than being reported as GreyADM defects:
 
 1. pyte 0.8.2 does not implement DEC Special Graphics translation, so
    curses' ``win.box()`` border (emitted as the standard ``ESC ( 0``
@@ -30,7 +30,7 @@ def registry():
     """Ground-truth module registry (labels only; used to *verify* the TUI)."""
     if SRC not in sys.path:
         sys.path.insert(0, SRC)
-    from yaist.modules import categories, load_all, MODULES  # noqa: PLC0415
+    from greyadm.modules import categories, load_all, MODULES  # noqa: PLC0415
     load_all()
     out = {}
     for m in MODULES:
@@ -41,7 +41,7 @@ def registry():
 def _pane_layout(w: int, h: int):
     if SRC not in sys.path:
         sys.path.insert(0, SRC)
-    from yaist.ui.control_centre import pane_layout  # noqa: PLC0415
+    from greyadm.ui.control_centre import pane_layout  # noqa: PLC0415
     return pane_layout(w, h)
 
 
@@ -57,14 +57,14 @@ class App:
     async def open(self, **kw):
         env = {"TERM": "linux"}          # see module docstring: host xterm-256color
         env.update(kw.pop("env", None) or {})   # terminfo maps Down to \E[1;2B
-        # Phase-8b executable discipline: YAIST_E2E_LAUNCH runs the
+        # Phase-8b executable discipline: GREYADM_E2E_LAUNCH runs the
         # INSTALLED package (launcher sets its own PYTHONPATH).
-        launch = os.environ.get("YAIST_E2E_LAUNCH")
-        cmd = [launch] if launch else [sys.executable, "-m", "yaist"]
+        launch = os.environ.get("GREYADM_E2E_LAUNCH")
+        cmd = [launch] if launch else [sys.executable, "-m", "greyadm"]
         cwd = "/" if launch else SRC
         await self.tui.start(cmd, cwd=cwd,
                              cols=self.cols, rows=self.nrows, env=env, **kw)
-        await self.tui.wait_for_text("YaIST Control Centre", timeout=15)
+        await self.tui.wait_for_text("GreyADM Control Centre", timeout=15)
         # the title is painted before both panes; wait for the category list
         await self.wait_until(lambda: self.pane_labels("cats") or None, timeout=10)
 
@@ -184,7 +184,7 @@ class App:
 
     @property
     def in_centre(self) -> bool:
-        return "YaIST Control Centre" in self.rows()[0]
+        return "GreyADM Control Centre" in self.rows()[0]
 
     async def back_to_centre(self) -> None:
         for _ in range(8):
@@ -207,7 +207,7 @@ class App:
             parts = re.split(r"  +", body.strip(), maxsplit=1)
             label = parts[0].strip()
             desc = parts[1].strip() if len(parts) > 1 else ""
-            if label and not label.startswith("YaIST"):
+            if label and not label.startswith("GreyADM"):
                 out.append((label, desc))
         return out
 

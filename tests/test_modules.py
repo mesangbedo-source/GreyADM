@@ -1,4 +1,4 @@
-"""Module-by-module end-to-end tests for the YaiST NCurses application.
+"""Module-by-module end-to-end tests for the GreyADM NCurses application.
 
 Every test drives the real application in a PTY with injected keystrokes and
 verifies the result against ground truth from the host, not against the text
@@ -32,7 +32,7 @@ def _zfs_functional() -> bool:
     """
     if SRC not in sys.path:
         sys.path.insert(0, SRC)
-    from yaist.probes.zfs import collect
+    from greyadm.probes.zfs import collect
     return bool(collect().get("available"))
 
 
@@ -53,7 +53,7 @@ def sh(cmd: str, timeout=25) -> str:
 
 
 def launch(module: str) -> TuiApp:
-    return TuiApp(["-m", "yaist", module], cols=120, rows=28).start()
+    return TuiApp(["-m", "greyadm", module], cols=120, rows=28).start()
 
 
 # --------------------------------------------------------------------------

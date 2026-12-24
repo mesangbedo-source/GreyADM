@@ -1,15 +1,15 @@
 """Destructive LUKS lifecycle integration test (opt-in).
 
-Runs the full encryption flow through yaist's OWN ops via the privileged
+Runs the full encryption flow through greyadm's OWN ops via the privileged
 helper: luks_format -> luks_open -> mkfs/mount/SHA-256 -> addkey ->
 removekey -> changekey -> header backup -> audit-log secret check.
 
 Requires an explicitly provided, pre-verified test disk:
 
-    YAIST_INTEGRATION_DISK=/dev/vdb pytest tests/integration_luks.py
+    GREYADM_INTEGRATION_DISK=/dev/vdb pytest tests/integration_luks.py
 
 Skipped when the variable is unset.  The disk is additionally checked by
-yaist.core.storage_safety (OS/boot disk, mounted, swap, MD/dm sources are
+greyadm.core.storage_safety (OS/boot disk, mounted, swap, MD/dm sources are
 refused).  Run ONLY inside the designated VM; never against the host.
 
 Notes (verified against cryptsetup 2.7.5 / Debian 13):
@@ -30,14 +30,14 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core.execute import run_helper  # noqa: E402
+from greyadm.core.execute import run_helper  # noqa: E402
 
-DISK = os.environ.get("YAIST_INTEGRATION_DISK", "")
+DISK = os.environ.get("GREYADM_INTEGRATION_DISK", "")
 MAPNAME = "yaitest-luks"
 MAPPER = f"/dev/mapper/{MAPNAME}"
-MNT = "/tmp/yaist-luks-integration-mount"
-HDR = "/tmp/yaist-luks-integration-header.img"
-WORK = "/tmp/yaist-luks-integration-work"
+MNT = "/tmp/greyadm-luks-integration-mount"
+HDR = "/tmp/greyadm-luks-integration-header.img"
+WORK = "/tmp/greyadm-luks-integration-work"
 PW_ALPHA = "T3st-LUKS-Alpha-9f2!"
 PW_BETA = "T3st-LUKS-Beta-7c1?"
 PW_GAMMA = "T3st-LUKS-Gamma-5d8$"
@@ -51,7 +51,7 @@ def _stable(dev: str) -> str:
     """
     if not dev or dev.startswith("/dev/disk/by-"):
         return dev
-    from yaist.core import storage_ids
+    from greyadm.core import storage_ids
     real = os.path.realpath(dev)
     links = storage_ids.link_map()
     if real in links:
@@ -69,7 +69,7 @@ def _sudo(*argv):
     return _sh(["sudo", "-n", *argv])
 
 
-def _yaist(op, args):
+def _greyadm(op, args):
     payload = json.dumps({"root_check": "yes", "confirm": "YES",
                           "plan": [{"op": op, "args": args}]})
     res = run_helper(["--execute"], stdin=payload)
@@ -77,7 +77,7 @@ def _yaist(op, args):
     return res
 
 
-def _yaist_try(op, args):
+def _greyadm_try(op, args):
     """Non-fatal variant: returns the helper result."""
     payload = json.dumps({"root_check": "yes", "confirm": "YES",
                           "plan": [{"op": op, "args": args}]})
@@ -88,12 +88,12 @@ def _slots(dump: str):
     return [int(s) for s in re.findall(r"^\s+(\d+):\s+luks", dump, re.M)]
 
 
-@unittest.skipUnless(DISK, "set YAIST_INTEGRATION_DISK to run this test")
+@unittest.skipUnless(DISK, "set GREYADM_INTEGRATION_DISK to run this test")
 class LuksLifecycleIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         global DISK
-        from yaist.core import storage_safety
+        from greyadm.core import storage_safety
         DISK = _stable(DISK)
         # refuse OS/boot disks, mounted, swap, MD/dm sources
         storage_safety.assert_destructive_safe(DISK, "luks integration test")
@@ -113,8 +113,8 @@ class LuksLifecycleIntegration(unittest.TestCase):
         _sh(["rm", "-rf", WORK])
 
     def test_full_lifecycle(self):
-        # 1. format via yaist op
-        _yaist("luks_format", {"device": DISK, "passphrase": PW_ALPHA})
+        # 1. format via greyadm op
+        _greyadm("luks_format", {"device": DISK, "passphrase": PW_ALPHA})
         self.assertIn("crypto_LUKS", _sudo("blkid", DISK)[1])
         rc, dump, _ = _sudo("cryptsetup", "luksDump", DISK)
         self.assertEqual(rc, 0)
@@ -122,7 +122,7 @@ class LuksLifecycleIntegration(unittest.TestCase):
                         f"luksDump does not show LUKS2: {dump[:120]!r}")
 
         # 2. open, mkfs, mount, SHA-256 across remount
-        _yaist("luks_open", {"device": DISK, "name": MAPNAME,
+        _greyadm("luks_open", {"device": DISK, "name": MAPNAME,
                              "passphrase": PW_ALPHA})
         self.assertTrue(os.path.exists(MAPPER))
         self.assertIn("crypt", _sh(["lsblk", "-o", "NAME,TYPE", MAPPER])[1])
@@ -140,20 +140,20 @@ class LuksLifecycleIntegration(unittest.TestCase):
         self.assertEqual(_sudo("umount", MNT)[0], 0)
 
         # 3. close, addkey, ephemeral cleanup, open with new passphrase
-        _yaist("luks_close", {"name": MAPNAME})
+        _greyadm("luks_close", {"name": MAPNAME})
         self.assertFalse(os.path.exists(MAPPER))
-        _yaist("luks_addkey", {"device": DISK, "passphrase": PW_ALPHA,
+        _greyadm("luks_addkey", {"device": DISK, "passphrase": PW_ALPHA,
                                "new_passphrase": PW_BETA})
         rc, dump, _ = _sudo("cryptsetup", "luksDump", DISK)
         self.assertGreaterEqual(len(_slots(dump)), 2)
-        kdir = "/run/yaist-keys"
+        kdir = "/run/greyadm-keys"
         if os.path.isdir(kdir):
             self.assertEqual(os.listdir(kdir), [],
                              "ephemeral key files must be wiped")
-        _yaist("luks_open", {"device": DISK, "name": MAPNAME,
+        _greyadm("luks_open", {"device": DISK, "name": MAPNAME,
                              "passphrase": PW_BETA})
         self.assertTrue(os.path.exists(MAPPER))
-        _yaist("luks_close", {"name": MAPNAME})
+        _greyadm("luks_close", {"name": MAPNAME})
 
         # 4. removekey (empirical slot discovery; strict verification makes
         #    wrong candidates harmless)
@@ -161,7 +161,7 @@ class LuksLifecycleIntegration(unittest.TestCase):
         removed = None
         for s in _slots(dump):
             for pw in (PW_ALPHA, PW_BETA):
-                if _yaist_try("luks_removekey",
+                if _greyadm_try("luks_removekey",
                               {"device": DISK, "keyslot": s,
                                "passphrase": pw}).get("ok"):
                     removed = (s, pw)
@@ -175,7 +175,7 @@ class LuksLifecycleIntegration(unittest.TestCase):
         changed = None
         for s in _slots(dump):
             for pw in (PW_ALPHA, PW_BETA, PW_GAMMA):
-                if _yaist_try("luks_changekey",
+                if _greyadm_try("luks_changekey",
                               {"device": DISK, "keyslot": s,
                                "passphrase": pw,
                                "new_passphrase": PW_GAMMA}).get("ok"):
@@ -184,19 +184,19 @@ class LuksLifecycleIntegration(unittest.TestCase):
             if changed:
                 break
         self.assertIsNotNone(changed, "no keyslot accepted changekey")
-        _yaist("luks_open", {"device": DISK, "name": MAPNAME,
+        _greyadm("luks_open", {"device": DISK, "name": MAPNAME,
                              "passphrase": PW_GAMMA})
         self.assertTrue(os.path.exists(MAPPER))
-        _yaist("luks_close", {"name": MAPNAME})
+        _greyadm("luks_close", {"name": MAPNAME})
 
         # 6. header backup
-        _yaist("luks_header_backup", {"device": DISK, "destination": HDR})
+        _greyadm("luks_header_backup", {"device": DISK, "destination": HDR})
         self.assertTrue(os.path.exists(HDR))
         self.assertGreater(os.path.getsize(HDR), 0)
 
         # 7. no passphrase material in the audit log
         pat = "|".join(re.escape(p) for p in (PW_ALPHA, PW_BETA, PW_GAMMA))
-        rc, out, _ = _sudo("grep", "-c", "-E", pat, "/var/log/yaist.log")
+        rc, out, _ = _sudo("grep", "-c", "-E", pat, "/var/log/greyadm.log")
         self.assertTrue(rc != 0 or out.strip() in ("0", ""),
                         "passphrases leaked into the audit log")
 

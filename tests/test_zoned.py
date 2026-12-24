@@ -10,9 +10,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import ops as opsmod  # noqa: E402
-from yaist.core import zoned as zonedmod  # noqa: E402
-from yaist.core.util import ValidationError  # noqa: E402
+from greyadm.core import ops as opsmod  # noqa: E402
+from greyadm.core import zoned as zonedmod  # noqa: E402
+from greyadm.core.util import ValidationError  # noqa: E402
 
 # Real `blkzone report` lines (null_blk host-managed emulation, 64 MiB zones)
 EMPTY_SEQ = ("  start: 0x000000000, len 0x020000, cap 0x020000, "

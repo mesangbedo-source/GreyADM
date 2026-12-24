@@ -1,4 +1,4 @@
-"""Reusable PTY driver for testing the YaiST NCurses TUI.
+"""Reusable PTY driver for testing the GreyADM NCurses TUI.
 
 Spawns the real application inside a pseudo-terminal and injects keystrokes
 exactly as a user would, so behaviour is verified through the actual terminal
@@ -6,8 +6,8 @@ interface rather than by inspecting source code.
 
 Usage:
     from tui_harness import TuiApp
-    with TuiApp(["-m", "yaist"]) as app:
-        app.wait_for("YaIST Control Centre")
+    with TuiApp(["-m", "greyadm"]) as app:
+        app.wait_for("GreyADM Control Centre")
         app.send("j")                      # move down
         app.wait_for("Storage")
 """
@@ -134,10 +134,10 @@ class Screen:
 
 
 class TuiApp:
-    """A YaiST instance running in its own PTY."""
+    """A GreyADM instance running in its own PTY."""
 
     def __init__(self, argv=None, cols=100, rows=30, env_extra=None, term="linux"):
-        self.argv = argv or ["-m", "yaist"]
+        self.argv = argv or ["-m", "greyadm"]
         self.cols, self.rows = cols, rows
         self.term = term
         self.env_extra = env_extra or {}
@@ -161,10 +161,10 @@ class TuiApp:
         env.update({"PYTHONPATH": SRC, "TERM": self.term,
                     "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
         env.update(self.env_extra)
-        # Phase-8b executable discipline: YAIST_E2E_LAUNCH (e.g.
-        # /usr/bin/yaist) runs the INSTALLED package instead of the source
+        # Phase-8b executable discipline: GREYADM_E2E_LAUNCH (e.g.
+        # /usr/bin/greyadm) runs the INSTALLED package instead of the source
         # checkout; the launcher sets its own PYTHONPATH.
-        launch = os.environ.get("YAIST_E2E_LAUNCH")
+        launch = os.environ.get("GREYADM_E2E_LAUNCH")
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             try:

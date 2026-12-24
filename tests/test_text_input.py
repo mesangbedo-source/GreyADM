@@ -5,7 +5,7 @@ module-level function (AttributeError). Entering a kernel parameter in the
 GRUB bootloader module crashed the application. Fix: stdscr.move(...).
 
 Drives the widget through a pty: insertion, backspace deletion, Enter
-accept and Esc cancel. Set YAIST_SRC to point at a source tree; the test
+accept and Esc cancel. Set GREYADM_SRC to point at a source tree; the test
 fails against the pre-fix code with AttributeError.
 """
 from __future__ import annotations
@@ -19,8 +19,8 @@ import unittest
 
 SCRIPT = r"""
 import os, sys, curses
-sys.path.insert(0, os.environ["YAIST_SRC"])
-from yaist.modules.base import text_input
+sys.path.insert(0, os.environ["GREYADM_SRC"])
+from greyadm.modules.base import text_input
 
 def main(s):
     r1 = text_input(s, "Prompt1:", False)
@@ -34,11 +34,11 @@ curses.wrapper(main)
 
 class TextInputTest(unittest.TestCase):
     def test_insert_delete_accept_cancel(self):
-        src = os.environ.get("YAIST_SRC",
+        src = os.environ.get("GREYADM_SRC",
                              os.path.join(os.path.dirname(__file__), "..", "src"))
         with tempfile.TemporaryDirectory() as td:
             result_file = os.path.join(td, "r.txt")
-            env = dict(os.environ, YAIST_SRC=src, RESULT_FILE=result_file,
+            env = dict(os.environ, GREYADM_SRC=src, RESULT_FILE=result_file,
                        TERM="xterm")
             pid, fd = pty.fork()
             if pid == 0:

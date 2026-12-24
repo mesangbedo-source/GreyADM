@@ -9,8 +9,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import remote  # noqa: E402
-from yaist.modules import base  # noqa: E402
+from greyadm.core import remote  # noqa: E402
+from greyadm.modules import base  # noqa: E402
 
 REAL_HOSTS_DIR = remote.HOSTS_DIR
 REAL_HOSTS_PATH = remote.HOSTS_PATH
@@ -103,7 +103,7 @@ class HostAwareRunTest(unittest.TestCase):
             captured["argv"] = argv
             return 0, "out", ""
 
-        import yaist.core.util as util
+        import greyadm.core.util as util
         real = util.run
         util.run = fake_run
         try:
@@ -125,7 +125,7 @@ class HostAwareRunTest(unittest.TestCase):
             captured["argv"] = argv
             return 0, "out", ""
 
-        import yaist.core.util as util
+        import greyadm.core.util as util
         real = util.run
         util.run = fake_run
         try:

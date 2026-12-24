@@ -1,9 +1,9 @@
 """Btrfs replication/recovery integration test (opt-in, guest-local).
 
-Exercises yaist's own ops via the privileged helper on two pre-verified
+Exercises greyadm's own ops via the privileged helper on two pre-verified
 test disks:
 
-    YAIST_INTEGRATION_DISK=/dev/vdb YAIST_INTEGRATION_DISK2=/dev/vdh \
+    GREYADM_INTEGRATION_DISK=/dev/vdb GREYADM_INTEGRATION_DISK2=/dev/vdh \
         pytest tests/integration_btrfs_replication.py
 
 Covers: full send -> receive (sha256 verified), incremental send/receive
@@ -22,16 +22,16 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core.execute import run_helper  # noqa: E402
+from greyadm.core.execute import run_helper  # noqa: E402
 
-SRC = os.environ.get("YAIST_INTEGRATION_DISK", "")
-DST = os.environ.get("YAIST_INTEGRATION_DISK2", "")
-MNT_SRC = "/tmp/yaist-btr-int-src"
-MNT_DST = "/tmp/yaist-btr-int-dst"
-RESTORE = "/tmp/yaist-btr-int-restore"
-STREAM = "/tmp/yaist-btr-int-send.img"
-STREAM2 = "/tmp/yaist-btr-int-send2.img"
-PAYLOAD = "/tmp/yaist-btr-int-payload.bin"
+SRC = os.environ.get("GREYADM_INTEGRATION_DISK", "")
+DST = os.environ.get("GREYADM_INTEGRATION_DISK2", "")
+MNT_SRC = "/tmp/greyadm-btr-int-src"
+MNT_DST = "/tmp/greyadm-btr-int-dst"
+RESTORE = "/tmp/greyadm-btr-int-restore"
+STREAM = "/tmp/greyadm-btr-int-send.img"
+STREAM2 = "/tmp/greyadm-btr-int-send2.img"
+PAYLOAD = "/tmp/greyadm-btr-int-payload.bin"
 
 
 def _stable(dev: str) -> str:
@@ -42,7 +42,7 @@ def _stable(dev: str) -> str:
     """
     if not dev or dev.startswith("/dev/disk/by-"):
         return dev
-    from yaist.core import storage_ids
+    from greyadm.core import storage_ids
     real = os.path.realpath(dev)
     links = storage_ids.link_map()
     if real in links:
@@ -56,7 +56,7 @@ def _sudo(*argv):
     return p.returncode, p.stdout, p.stderr
 
 
-def _yaist(op, args):
+def _greyadm(op, args):
     payload = json.dumps({"root_check": "yes", "confirm": "YES",
                           "plan": [{"op": op, "args": args}]})
     res = run_helper(["--execute"], stdin=payload)
@@ -65,12 +65,12 @@ def _yaist(op, args):
 
 
 @unittest.skipUnless(SRC and DST,
-                     "set YAIST_INTEGRATION_DISK and _DISK2 to run")
+                     "set GREYADM_INTEGRATION_DISK and _DISK2 to run")
 class BtrfsReplicationIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         global SRC, DST
-        from yaist.core import storage_safety
+        from greyadm.core import storage_safety
         SRC, DST = _stable(SRC), _stable(DST)
         for dev in (SRC, DST):
             storage_safety.assert_destructive_safe(dev, "btrfs replication test")
@@ -118,20 +118,20 @@ class BtrfsReplicationIntegration(unittest.TestCase):
         # 1. source filesystem + subvolume with payload
         self.assertEqual(_sudo("mkfs.btrfs", "-f", SRC)[0], 0)
         self.assertEqual(_sudo("mount", SRC, MNT_SRC)[0], 0)
-        _yaist("btrfs_subvolume_create", {"path": f"{MNT_SRC}/@data"})
+        _greyadm("btrfs_subvolume_create", {"path": f"{MNT_SRC}/@data"})
         payload = os.urandom(1024 * 1024)
         with open(PAYLOAD, "wb") as f:
             f.write(payload)
         self.assertEqual(_sudo("cp", PAYLOAD,
                                f"{MNT_SRC}/@data/payload.bin")[0], 0)
         expect = hashlib.sha256(payload).hexdigest()
-        _yaist("btrfs_subvolume_snapshot",
+        _greyadm("btrfs_subvolume_snapshot",
                {"source": f"{MNT_SRC}/@data",
                 "destination": f"{MNT_SRC}/@snap", "readonly": True})
 
         # 2. full send + receive
         _sudo("rm", "-f", STREAM)
-        _yaist("btrfs_send", {"subvolume": f"{MNT_SRC}/@snap",
+        _greyadm("btrfs_send", {"subvolume": f"{MNT_SRC}/@snap",
                               "destination": STREAM})
         self.assertGreater(os.path.getsize(STREAM), 0)
         self.assertEqual(_sudo("mkfs.btrfs", "-f", DST)[0], 0)
@@ -143,7 +143,7 @@ class BtrfsReplicationIntegration(unittest.TestCase):
         u_dst = _sudo("blkid", "-s", "UUID", "-o", "value", DST)[1].strip()
         self.assertTrue(u_src and u_dst and u_src != u_dst,
                         f"FS UUIDs not distinct: src={u_src} dst={u_dst}")
-        _yaist("btrfs_receive", {"source": STREAM, "destination": MNT_DST})
+        _greyadm("btrfs_receive", {"source": STREAM, "destination": MNT_DST})
         got = _sudo("sha256sum", f"{MNT_DST}/@snap/payload.bin")[1].split()[0]
         self.assertEqual(got, expect)
 
@@ -151,15 +151,15 @@ class BtrfsReplicationIntegration(unittest.TestCase):
         self.assertEqual(_sudo("sh", "-c",
                                f"echo more >> {MNT_SRC}/@data/payload.bin")[0],
                          0)
-        _yaist("btrfs_subvolume_snapshot",
+        _greyadm("btrfs_subvolume_snapshot",
                {"source": f"{MNT_SRC}/@data",
                 "destination": f"{MNT_SRC}/@snap2", "readonly": True})
         _sudo("rm", "-f", STREAM2)
-        _yaist("btrfs_send", {"subvolume": f"{MNT_SRC}/@snap2",
+        _greyadm("btrfs_send", {"subvolume": f"{MNT_SRC}/@snap2",
                               "destination": STREAM2,
                               "parent": f"{MNT_SRC}/@snap"})
         self.assertLess(os.path.getsize(STREAM2), os.path.getsize(STREAM))
-        _yaist("btrfs_receive", {"source": STREAM2, "destination": MNT_DST})
+        _greyadm("btrfs_receive", {"source": STREAM2, "destination": MNT_DST})
         _sudo("rm", "-f", STREAM2)
         expect2 = _sudo("sha256sum",
                         f"{MNT_SRC}/@data/payload.bin")[1].split()[0]
@@ -169,7 +169,7 @@ class BtrfsReplicationIntegration(unittest.TestCase):
 
         # 4. recovery: btrfs restore refuses mounted devices — umount first
         self.assertEqual(_sudo("umount", MNT_SRC)[0], 0)
-        _yaist("btrfs_restore", {"device": SRC, "destination": RESTORE})
+        _greyadm("btrfs_restore", {"device": SRC, "destination": RESTORE})
         found = _sudo("find", RESTORE, "-name", "payload.bin")[1].split()
         self.assertTrue(found, "restored tree has no payload.bin")
         got3 = _sudo("sha256sum", found[0])[1].split()[0]

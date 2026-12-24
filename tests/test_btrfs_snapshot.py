@@ -1,4 +1,4 @@
-"""Unit tests for yaist.core.btrfs_snapshot (pure parsing/resolution).
+"""Unit tests for greyadm.core.btrfs_snapshot (pure parsing/resolution).
 
 Deterministic fixture text only; no btrfs, no root, no disk.
 """
@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import btrfs_snapshot as bs  # noqa: E402
+from greyadm.core import btrfs_snapshot as bs  # noqa: E402
 
 SAMPLE = """\
 ID 256 gen 607 top level 5 path @

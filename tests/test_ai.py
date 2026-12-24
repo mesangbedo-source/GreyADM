@@ -13,9 +13,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import ai  # noqa: E402
-from yaist.modules import categories, get, load_all  # noqa: E402
-from yaist.modules.ai_kernel import latest_per_series, parse_releases  # noqa: E402
+from greyadm.core import ai  # noqa: E402
+from greyadm.modules import categories, get, load_all  # noqa: E402
+from greyadm.modules.ai_kernel import latest_per_series, parse_releases  # noqa: E402
 
 REAL_CONFIG_DIR = ai.CONFIG_DIR
 REAL_CONFIG_PATH = ai.CONFIG_PATH
@@ -174,7 +174,7 @@ class ReleasesParseTest(unittest.TestCase):
 
     def test_no_version_hardcoded_in_module(self):
         src = open(os.path.join(os.path.dirname(__file__), "..", "src",
-                                "yaist", "modules", "ai_kernel.py")).read()
+                                "greyadm", "modules", "ai_kernel.py")).read()
         import re
         self.assertIsNone(re.search(r'"6\.\d+\.\d+"', src))
 

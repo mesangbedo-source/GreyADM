@@ -11,10 +11,10 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from yaist.core import helper  # noqa: E402
-from yaist.core import ops as opsmod  # noqa: E402
-from yaist.core.ops import Cmd, Ephemeral, Prepared  # noqa: E402
-from yaist.core.util import ValidationError  # noqa: E402
+from greyadm.core import helper  # noqa: E402
+from greyadm.core import ops as opsmod  # noqa: E402
+from greyadm.core.ops import Cmd, Ephemeral, Prepared  # noqa: E402
+from greyadm.core.util import ValidationError  # noqa: E402
 
 SECRET = "Sup3r-S3cr3t-Phr4se!"
 
@@ -98,7 +98,7 @@ class LuksKeyMgmtTests(unittest.TestCase):
         self.assertEqual(len(p.ephemeral), 2)
         for e in p.ephemeral:
             self.assertEqual(e.mode, 0o600)
-            self.assertTrue(e.path.startswith("/run/yaist-keys/"))
+            self.assertTrue(e.path.startswith("/run/greyadm-keys/"))
         argv = p.actions[0].argv
         self.assertIn("luksAddKey", argv)
         self.assertIn("--key-slot", argv)
@@ -128,7 +128,7 @@ class EphemeralCleanupTests(unittest.TestCase):
 
     def setUp(self):
         # point the helper's secret dir at a writable location (tests run
-        # unprivileged; /run/yaist-keys needs root)
+        # unprivileged; /run/greyadm-keys needs root)
         self._tmp = tempfile.TemporaryDirectory()
         self._orig = helper.KEY_TMP_DIR
         helper.KEY_TMP_DIR = self._tmp.name
