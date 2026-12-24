@@ -15,6 +15,7 @@ Version:        0.4.4
 Release:        1%{?dist}
 Summary:        YaIST - Yet another Intelligent Setup Tool
 License:        LicenseRef-Project-License-Undeclared
+Packager:       Moses Olabhele Esangbedo <moses@esangbedo.com>
 BuildArch:      noarch
 Source0:        %{name}-%{version}.tar.gz
 Requires:       python3
@@ -73,6 +74,12 @@ find /usr/lib/yaist -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null ||
 /usr/share/applications/yaist.desktop
 
 %changelog
+* Thu Dec 24 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 0.4.4-1 (rebuild #4)
+- Maintainer metadata correction: official Packager tag added
+  (Moses Olabhele Esangbedo <moses@esangbedo.com>); matching DEB
+  Maintainer correction in packaging/build-deb.sh (removes the
+  "local <root@localhost>" placeholder). No functional changes;
+  src/ untouched.
 * Wed Dec 23 2026 woxi <woxi@localhost> - 0.4.4-1 (rebuild #3)
 - Rebuild including: YaIST branding capitalisation + operational-UI
   inspiration-reference removal; distribution-aware install guidance

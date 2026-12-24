@@ -48,7 +48,7 @@ Depends: python3 (>= 3.8), python3-apt | python3-aptdaemon, util-linux,
 Recommends: lvm2
 Conflicts: stadmin (<< 0.4.0)
 Replaces: stadmin (<< 0.4.0)
-Maintainer: local <root@localhost>
+Maintainer: Moses Olabhele Esangbedo <moses@esangbedo.com>
 Description: YaIST - Yet another Intelligent Setup Tool
  YaST-inspired NCurses system administration suite for Debian and
  Ubuntu based systems. Conventional and AI-assisted administration,
