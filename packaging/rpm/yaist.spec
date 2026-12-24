@@ -59,12 +59,31 @@ Categories=System;Settings;
 Keywords=yast;system;administration;storage;
 DESKTOP
 
+%post
+# Stale-bytecode cleanup on (re)install (rebuild #3): runtime-created,
+# root-owned __pycache__ under /usr/lib/yaist from a previous install can
+# shadow refreshed sources on same-NVR reinstalls (RPM mtime normalisation
+# defeats pyc invalidation) — the root cause of the stale-title incident.
+# Remove it; this is the spec's only scriptlet.
+find /usr/lib/yaist -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+
 %files
 /usr/lib/yaist
 /usr/bin/yaist
 /usr/share/applications/yaist.desktop
 
 %changelog
+* Wed Dec 23 2026 woxi <woxi@localhost> - 0.4.4-1 (rebuild #3)
+- Rebuild including: YaIST branding capitalisation + operational-UI
+  inspiration-reference removal; distribution-aware install guidance
+  (apt/dnf/zypper); and a %post stale-bytecode cleanup (removes
+  root-owned __pycache__ under /usr/lib/yaist on install so same-NVR
+  reinstalls cannot serve stale bytecode — root cause of the stale-
+  title incident). This ADDS the spec's first scriptlet (%post);
+  previously there were none.
+- Supersedes rebuild #2 (same NVR, never externally published; present
+  in git history); artifacts replaced, checksums updated.
+- Fedora work developed and tested on kernel 7.3.10-300.fc45.x86_64.
 * Wed Dec 23 2026 woxi <woxi@localhost> - 0.4.4-1 (rebuild)
 - Rebuild of the 0.4.4-1 tree including the TUI rendering/visual-
   regression fixes F45-R01..R06: system-information row normalization
