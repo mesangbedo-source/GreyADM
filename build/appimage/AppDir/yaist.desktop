@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=YaIST System Administration
+Comment=Yet another Intelligent Setup Tool - NCurses system administration centre
+Exec=yaist
+Icon=yaist
+Categories=System;Settings;
+Keywords=yast;system;administration;storage;
+Terminal=true

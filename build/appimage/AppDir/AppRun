@@ -1,0 +1,6 @@
+#!/bin/bash
+# AppImage entry point: YaIST is a terminal application, so every argument is
+# forwarded to the bundled package.
+here="$(dirname "$(readlink -f "$0")")"
+export PYTHONPATH="$here/usr/lib/yaist:$PYTHONPATH"
+exec python3 -m yaist "$@"

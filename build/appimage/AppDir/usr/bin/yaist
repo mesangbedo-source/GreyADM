@@ -1,0 +1,5 @@
+#!/bin/bash
+# YaIST launcher: run the bundled package with the host python3.
+here="$(dirname "$(readlink -f "$0")")"
+export PYTHONPATH="$here/../lib/yaist:$PYTHONPATH"
+exec python3 -m yaist "$@"
