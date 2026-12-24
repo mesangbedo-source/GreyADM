@@ -1,8 +1,8 @@
-# YaIST Installation and Usage
+# GreyADM Installation and Usage
 
-**Version:** 0.2.4  
-**Platform:** Linux Mint 22.3 (Zena), Ubuntu 24.04, Debian 12+  
-**Date:** 2026-12-16
+**Version:** 0.4.5  
+**Platform:** Debian, Fedora, openSUSE (tested); pure Python 3  
+**Date:** 2026-12-24
 
 ---
 
@@ -11,22 +11,44 @@
 ### From Local DEB Package
 
 ```bash
-cd /home/woxi/github/yast
-./packaging/build-deb.sh 0.2.4
-sudo dpkg -i yaist_0.2.4_all.deb
+cd /home/woxi/yaist
+./packaging/build-deb.sh 0.4.5
+sudo dpkg -i greyadm_0.4.5_all.deb
 ```
 
 The package installs:
-- `/usr/bin/yast`, `/usr/bin/yast2`, `/usr/bin/yaist` (symlinks)
-- `/usr/lib/yaist/yaist/` (Python source)
-- `/usr/share/applications/yaist-yast.desktop` (Xfce menu entry)
-- `/etc/sudoers.d/99-yaist` (narrow sudo rule for helper)
+- `/usr/bin/greyadm` (launcher)
+- `/usr/lib/greyadm/greyadm/` (Python source)
+- `/usr/share/applications/greyadm.desktop` (desktop entry)
+- `/etc/sudoers.d/99-greyadm` (narrow sudo rule for helper)
+
+Upgrading from the pre-rename `yaist` package replaces it
+(`yaist (<< 0.4.5)` is broken/replaced); user configuration
+`~/.config/yaist` is migrated to `~/.config/greyadm` automatically
+(greyadm wins when both exist; older data is left intact).
+
+### From RPM (Fedora / openSUSE)
+
+```bash
+./packaging/build-rpm.sh 0.4.5        # Fedora 45 container build
+sudo dnf install build/rpm/greyadm-0.4.5-1*.noarch.rpm
+# openSUSE: same spec, native build -> greyadm-0.4.5-1.noarch.rpm
+sudo zypper install greyadm-0.4.5-1.noarch.rpm
+```
+
+### AppImage
+
+```bash
+./packaging/build-appimage.sh 0.4.5   # -> build/appimage/GreyADM-0.4.5-x86_64.AppImage
+chmod +x GreyADM-0.4.5-x86_64.AppImage
+./GreyADM-0.4.5-x86_64.AppImage       # or --appimage-extract, then squashfs-root/AppRun
+```
 
 ### Verify Installation
 
 ```bash
-yaist modules
-yaist report
+greyadm modules
+greyadm report
 ```
 
 Expected output:
@@ -43,7 +65,7 @@ software         Software         Software Management
 ### Control Centre (Interactive)
 
 ```bash
-yaist
+greyadm
 ```
 
 Opens the NCurses control centre with categorized module navigation:
@@ -60,40 +82,40 @@ Use arrow keys to navigate, Enter to select, q/Esc to quit.
 ### Direct Module Invocation
 
 ```bash
-yaist partitioner    # Expert Partitioner
-yaist software       # Software management
-yaist services       # Systemd services
-yaist network        # Network configuration
-yaist users          # Users & security
-yaist bootloader     # Bootloader & kernel
-yaist system         # System administration
-yaist zfs            # ZFS storage
-yaist btrfs          # Btrfs storage
-yaist hardware       # Hardware information
-yaist apps           # Virtualisation & containers
+greyadm partitioner    # Expert Partitioner
+greyadm software       # Software management
+greyadm services       # Systemd services
+greyadm network        # Network configuration
+greyadm users          # Users & security
+greyadm bootloader     # Bootloader & kernel
+greyadm system         # System administration
+greyadm zfs            # ZFS storage
+greyadm btrfs          # Btrfs storage
+greyadm hardware       # Hardware information
+greyadm apps           # Virtualisation & containers
 ```
 
 ### Read-Only Commands
 
 ```bash
-yaist report         # Plain-text inventory report
-yaist json           # Machine-readable snapshot
-yaist tui            # Read-only NCurses inventory viewer
-yaist ops            # List all 234 allow-listed operations
-yaist modules        # List available modules
+greyadm report         # Plain-text inventory report
+greyadm json           # Machine-readable snapshot
+greyadm tui            # Read-only NCurses inventory viewer
+greyadm ops            # List all 234 allow-listed operations
+greyadm modules        # List available modules
 ```
 
 ### Operation Preview (No Execution)
 
 ```bash
-yaist prepare <op> '<json-args>'
+greyadm prepare <op> '<json-args>'
 ```
 
 Example:
 ```bash
-yaist prepare apt_update '{}'
-yaist prepare hostname_set '{"hostname":"new-hostname"}'
-yaist prepare zpool_scrub '{"pool":"zpool-raidz2","action":"status"}'
+greyadm prepare apt_update '{}'
+greyadm prepare hostname_set '{"hostname":"new-hostname"}'
+greyadm prepare zpool_scrub '{"pool":"zpool-raidz2","action":"status"}'
 ```
 
 Returns JSON with preview, description, warnings, and rollback hint.
@@ -101,15 +123,15 @@ Returns JSON with preview, description, warnings, and rollback hint.
 ### Operation Execution
 
 ```bash
-yaist execute '<json-plan>'
+greyadm execute '<json-plan>'
 ```
 
 Example:
 ```bash
-yaist execute '{"root_check":"yes","confirm":"YES","plan":[{"op":"apt_update","args":{}}]}'
+greyadm execute '{"root_check":"yes","confirm":"YES","plan":[{"op":"apt_update","args":{}}]}'
 ```
 
-Requires sudo access. The helper validates arguments, shows preview, asks for confirmation, executes, and logs to `/var/log/yaist.log`.
+Requires sudo access. The helper validates arguments, shows preview, asks for confirmation, executes, and logs to `/var/log/greyadm.log`.
 
 ---
 
@@ -118,7 +140,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 1. **Prepare:** Validate arguments, generate preview (no execution).
 2. **Preview:** Show commands, file edits, warnings, rollback hints.
 3. **Confirm:** User confirms with explicit "YES" (irreversible operations require double confirmation with typed "YES").
-4. **Execute:** Helper runs commands via sudo, applies file edits atomically with backups, creates ephemeral secret files (0600 mode), logs to `/var/log/yaist.log`.
+4. **Execute:** Helper runs commands via sudo, applies file edits atomically with backups, creates ephemeral secret files (0600 mode), logs to `/var/log/greyadm.log`.
 5. **Verify:** Optional post-execution verification.
 6. **Result:** Report success/failure and any verification errors.
 
@@ -129,16 +151,16 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 - **Allow-listed operations only:** 234 typed operations; no arbitrary shell commands.
 - **Validated arguments:** All inputs validated with regex patterns, length limits, and control-character checks.
 - **Sudo-only execution:** Helper requires root; narrow sudoers rule grants access only to the helper.
-- **Audit logging:** All operations logged to `/var/log/yaist.log` with redacted arguments.
+- **Audit logging:** All operations logged to `/var/log/greyadm.log` with redacted arguments.
 - **Secret handling:** Passwords/passphrases passed via stdin or temporary 0600 files; redacted in logs and previews.
-- **Atomic file edits:** Configuration files written atomically with timestamped backups in `/var/backups/yaist/`.
-- **No NOPASSWD for arbitrary commands:** Sudoers rule grants access only to `/usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py`.
+- **Atomic file edits:** Configuration files written atomically with timestamped backups in `/var/backups/greyadm/`.
+- **No NOPASSWD for arbitrary commands:** Sudoers rule grants access only to `/usr/bin/python3 /usr/lib/greyadm/greyadm/core/helper.py`.
 
 ---
 
 ## Module Details
 
-### Expert Partitioner (`yaist partitioner`)
+### Expert Partitioner (`greyadm partitioner`)
 
 **Inventory:**
 - Disks and partitions (lsblk)
@@ -157,7 +179,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED — UNTESTED (per storage safety directive)
 
-### ZFS (`yaist zfs`)
+### ZFS (`greyadm zfs`)
 
 **Inventory:**
 - Pools (zpool list)
@@ -173,7 +195,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED — UNTESTED (per storage safety directive)
 
-### Btrfs (`yaist btrfs`)
+### Btrfs (`greyadm btrfs`)
 
 **Inventory:**
 - Filesystems (btrfs filesystem show)
@@ -187,7 +209,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED — UNTESTED (per storage safety directive)
 
-### Software Management (`yaist software`)
+### Software Management (`greyadm software`)
 
 **Inventory:**
 - Installed/available packages (python-apt or dpkg -l)
@@ -203,7 +225,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Services (`yaist services`)
+### Services (`greyadm services`)
 
 **Inventory:**
 - Systemd services, timers, unit files
@@ -215,7 +237,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Network (`yaist network`)
+### Network (`greyadm network`)
 
 **Inventory:**
 - NetworkManager connections and devices
@@ -232,7 +254,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Users & Security (`yaist users`)
+### Users & Security (`greyadm users`)
 
 **Inventory:**
 - Users, groups
@@ -247,7 +269,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Bootloader (`yaist bootloader`)
+### Bootloader (`greyadm bootloader`)
 
 **Inventory:**
 - GRUB configuration
@@ -263,7 +285,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### System (`yaist system`)
+### System (`greyadm system`)
 
 **Inventory:**
 - Hostname, timezone, locale, sysctl, cron, logs, power, firmware
@@ -277,7 +299,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Hardware (`yaist hardware`)
+### Hardware (`greyadm hardware`)
 
 **Inventory:**
 - CPU, USB, PCI, sensors
@@ -290,7 +312,7 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 **Status:** IMPLEMENTED
 
-### Virtualisation (`yaist apps`)
+### Virtualisation (`greyadm apps`)
 
 **Inventory:**
 - libvirt/QEMU VMs
@@ -311,34 +333,34 @@ Requires sudo access. The helper validates arguments, shows preview, asks for co
 
 ```bash
 # Verify helper exists
-ls -l /usr/lib/yaist/yaist/core/helper.py
+ls -l /usr/lib/greyadm/greyadm/core/helper.py
 
 # Verify sudoers rule
-cat /etc/sudoers.d/99-yaist
+cat /etc/sudoers.d/99-greyadm
 
 # Test helper
-sudo -n /usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py --self-test
+sudo -n /usr/bin/python3 /usr/lib/greyadm/greyadm/core/helper.py --self-test
 ```
 
 ### Permission Denied
 
 Ensure the sudoers rule is installed and the user is in the rule:
 ```bash
-cat /etc/sudoers.d/99-yaist
-# Should show: <username> ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py
+cat /etc/sudoers.d/99-greyadm
+# Should show: <username> ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/greyadm/greyadm/core/helper.py
 ```
 
 ### Module Not Found
 
 ```bash
-yaist modules  # List available modules
+greyadm modules  # List available modules
 ```
 
 ### Audit Log
 
-All operations are logged to `/var/log/yaist.log`:
+All operations are logged to `/var/log/greyadm.log`:
 ```bash
-sudo tail -f /var/log/yaist.log
+sudo tail -f /var/log/greyadm.log
 ```
 
 ---
@@ -346,16 +368,17 @@ sudo tail -f /var/log/yaist.log
 ## Uninstallation
 
 ```bash
-sudo dpkg -r yaist
+sudo dpkg -r greyadm
 ```
 
 This removes:
-- `/usr/bin/yast`, `/usr/bin/yast2`, `/usr/bin/yaist`
-- `/usr/lib/yaist/`
-- `/usr/share/applications/yaist-yast.desktop`
-- `/etc/sudoers.d/99-yaist`
+- `/usr/bin/greyadm`
+- `/usr/lib/greyadm/`
+- `/usr/share/applications/greyadm.desktop`
+- `/etc/sudoers.d/99-greyadm`
 
-Backups in `/var/backups/yaist/` are preserved.
+Backups in `/var/backups/greyadm/` are preserved. Migrated user
+configuration (`~/.config/greyadm/`) is preserved.
 
 ---
 
@@ -364,7 +387,7 @@ Backups in `/var/backups/yaist/` are preserved.
 ### Repository
 
 ```bash
-cd /home/woxi/github/yast
+cd /home/woxi/yaist
 git log --oneline -10
 ```
 
@@ -372,21 +395,21 @@ git log --oneline -10
 
 ```bash
 # Build DEB package
-./packaging/build-deb.sh 0.2.4
+./packaging/build-deb.sh 0.4.5
 
 # Run unit tests
 python3 -m unittest discover -s tests -v
 
 # Test control centre (pty smoke test)
-PYTHONPATH=src timeout 10 python3 -m yaist
+PYTHONPATH=src timeout 10 python3 -m greyadm
 ```
 
 ### Add New Operation
 
-1. Add operation to `src/yaist/core/ops_*.py` using `@register("op_name")` decorator.
+1. Add operation to `src/greyadm/core/ops_*.py` using `@register("op_name")` decorator.
 2. Validate arguments with `v_*` helpers from `util.py`.
 3. Return `Prepared` object with commands, file edits, warnings, rollback hint.
-4. Test with `yaist prepare <op> '<args>'`.
+4. Test with `greyadm prepare <op> '<args>'`.
 5. Update `docs/OPERATIONS.md`.
 
 ---
@@ -394,6 +417,6 @@ PYTHONPATH=src timeout 10 python3 -m yaist
 ## Support
 
 - **Documentation:** `docs/OPERATIONS.md`, `ROADMAP.md`, `FEATURES.md`, `PROGRESS.md`
-- **Issue tracking:** Local git repository at `/home/woxi/github/yast`
-- **Audit log:** `/var/log/yaist.log`
-- **Backups:** `/var/backups/yaist/`
+- **Issue tracking:** Local git repository at `/home/woxi/yaist`
+- **Audit log:** `/var/log/greyadm.log`
+- **Backups:** `/var/backups/greyadm/`

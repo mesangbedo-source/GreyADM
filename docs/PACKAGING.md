@@ -1,91 +1,97 @@
-# Packaging & build instructions (0.3.0)
+# Packaging & build instructions (0.4.5)
 
 Three distributable formats are produced from this repository. The
 application is pure Python (standard library only); the executable name
-and module path (`yast` / `python3 -m yaist`) are identical in all
-packages and match the existing project configuration.
+and module path (`greyadm` / `python3 -m greyadm`) are identical in all
+packages.
 
-Artifacts (repo root): `yaist-0.3.1-x86_64.AppImage`,
-`yaist_0.3.1_all.deb`, `yaist-0.3.1-1.fc45.noarch.rpm` (+ `.src.rpm`),
+Artifacts (current release): `greyadm_0.4.5_all.deb` (repo root, per
+build script convention), `greyadm-0.4.5-1*.rpm` (+ `.src.rpm`) under
+`build/rpm/`, `GreyADM-0.4.5-x86_64.AppImage` under `build/appimage/`,
 `SHA256SUMS`.
 
-## DEB (existing infrastructure)
+## DEB
 
 ```sh
-SUDO_USER=<user> bash packaging/build-deb.sh 0.3.1   # -> yaist_0.3.1_all.deb
-sudo dpkg -i yaist_0.3.1_all.deb
+SUDO_USER=<user> bash packaging/build-deb.sh 0.4.5   # -> greyadm_0.4.5_all.deb
+sudo dpkg -i greyadm_0.4.5_all.deb
 ```
 
-- `arch: all` (pure Python); depends: python3, util-linux, lvm2,
-  cryptsetup, btrfs-progs, openssh-client (as declared in the control).
-- postinst installs the narrow sudoers rule (helper + iotop, with
-  arguments allowed); prerm removes it. User configuration lives in
-  `~/.config/yaist/` and survives upgrades (dpkg never touches it).
+- `arch: all` (pure Python); depends: python3, util-linux, lvm2
+  (Recommends), cryptsetup, btrfs-progs, openssh-client (as declared in
+  the control).
+- Rename transition: `Conflicts/Replaces/Breaks: yaist (<< 0.4.5)`
+  (the pre-rename package is replaced on upgrade; stadmin-era
+  relationships retained). postinst migrates `~/.config/yaist` ->
+  `~/.config/greyadm` (greyadm wins when both exist; older data left
+  intact), installs the narrow sudoers rule `/etc/sudoers.d/99-greyadm`
+  (helper + iotop, with arguments allowed); prerm removes it. User
+  configuration lives in `~/.config/greyadm/` and survives upgrades
+  (dpkg never touches it).
 - Isolated verification: `podman run --rm -v $PWD:/src:Z
-  mirror.gcr.io/library/debian:trixie bash -c "dpkg -i /src/yaist_0.3.1_all.deb && yast modules | head -2 && dpkg -r yaist"`
+  mirror.gcr.io/library/debian:trixie bash -c "dpkg -i /src/greyadm_0.4.5_all.deb && greyadm modules | head -2 && dpkg -r greyadm"`
   (docker.io is unreachable from this network; the GCR mirror is used).
-  Ubuntu 24.04 (Linux Mint 22.x base) verified the same way.
-- The package does not ship or overwrite any SUSE YaST component; on
-  SUSE-like systems the `yast` name would collide — not a supported
-  target (Debian/Mint/Fedora only).
+- The package does not ship or overwrite any SUSE YaST component; the
+  rename away from `yast`-prefixed names also removes any namespace
+  collision concern with openSUSE YaST.
 
-## RPM (Fedora 45 via rootless Podman)
+## RPM (Fedora 45 via rootless Podman; openSUSE builds the same spec natively)
 
 ```sh
-bash packaging/build-rpm.sh 0.4.4   # -> build/rpm/yaist-0.4.4-1*.rpm (+ .src.rpm)
+bash packaging/build-rpm.sh 0.4.5   # -> build/rpm/greyadm-0.4.5-1*.rpm (+ .src.rpm)
 ```
 
 - Source tree is staged with `git archive HEAD src/` (tracked files only —
   no venv, `__pycache__`, QA artifacts, screenshots, `legacy/` or packaged
-  binaries), with `packaging/rpm/yaist.spec` added at the tarball top level.
+  binaries), with `packaging/rpm/greyadm.spec` added at the tarball top
+  level.
 - On the yaistDebian/fedora VM direct egress is blocked: the script routes
   the image pull and the in-container `dnf` through the SOCKS5 proxy on the
-  libvirt host bridge (`YAIST_RPM_PROXY`, default
-  `socks5h://192.168.122.1:8891`; empty disables). Verified working:
+  libvirt host bridge (`GREYADM_RPM_PROXY`; `YAIST_RPM_PROXY` still
+  honoured as a fallback; default `socks5h://192.168.122.1:8891`; empty
+  disables). Verified working:
   `HTTPS_PROXY=socks5h://... podman pull registry.fedoraproject.org/fedora:45`
   and `dnf --setopt=proxy=socks5h://... install rpm-build tar` inside the
   container (plain `socks5://`/`socks5h://` env vars are honoured by
   podman/containers-image directly — no containers.conf change needed).
 - `BuildArch: noarch` — the app is pure Python; no compiled components.
-  (The task example showed `x86_64`; the actual architecture of a
-  pure-Python RPM is noarch.)
 - `License: LicenseRef-Project-License-Undeclared` — the repository has
   no LICENSE file; no license is claimed on the project's behalf.
   Adding a LICENSE is recommended before wider distribution.
-- No sudoers rule in the RPM (Fedora users run `sudo yast`); no scriptlets
-  (matches the historical 0.4.0 fc45 build).
+- Rename transition: `Obsoletes: yaist < 0.4.5` + `Provides:
+  yaist = 0.4.5`; `%post` carries the stale-bytecode cleanup and the
+  stadmin -> yaist -> greyadm config migration (per home directory;
+  greyadm wins, older data left intact).
+- `Release: 1%{?dist}` — on openSUSE Leap the macro is empty, yielding
+  the openSUSE convention `greyadm-0.4.5-1.noarch.rpm` (no dist
+  suffix); the same spec builds natively there.
 - Fedora build dependencies are installed only inside the container;
   nothing is installed on the host.
 
 ## AppImage
 
-Manual, reproducible toolchain (GitHub release assets are slow from this
-network; mirrors used):
+```sh
+bash packaging/build-appimage.sh 0.4.5   # -> build/appimage/GreyADM-0.4.5-x86_64.AppImage
+```
 
-1. Runtime: `cpython-3.12.16+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz`
-   (python-build-standalone, via mirror.nju.edu.cn; pruned of
-   include/share/test/idlelib/tkinter/ensurepip/pip).
-2. Tooling: `appimagetool-x86_64.AppImage` (via gh-proxy.com mirror).
-3. AppDir:
-   - `usr/lib/yaist/yaist/` — the application (no __pycache__).
-   - `usr/lib/python-rt/` — bundled CPython runtime (relocatable).
-   - `AppRun` — sets PYTHONPATH to the bundled modules and execs the
-     bundled `python3 -m yaist`.
-   - `yaist.desktop` + `yaist.png` icon.
-4. `ARCH=x86_64 appimagetool appdir yaist-0.3.1-x86_64.AppImage`
-
-Notes:
+- AppDir layout: `usr/lib/greyadm/greyadm/` — the application (no
+  `__pycache__`); `usr/bin/greyadm` launcher and `AppRun` set
+  PYTHONPATH and exec `python3 -m greyadm` with the host Python
+  (requires python3 + curses on the host); `greyadm.desktop`
+  (Name=GreyADM) + `greyadm.png` icon; APPID `org.greyadm.GreyADM`.
+- `appimagetool` is fetched automatically if absent (cached under
+  `build/appimage/tools/`).
 - System administration utilities (lscpu, virsh, docker, podman, sudo,
   monitors) are NOT bundled — the host's native tools are used, per
   requirement.
 - Configuration and saved SSH/host/AI profiles live in
-  `~/.config/yaist/` (outside the read-only image).
+  `~/.config/greyadm/` (outside the read-only image).
 - Privilege elevation uses the host `sudo` with the narrow sudoers rule
   (installed by the DEB package; on other systems run with sudo).
-- Works without FUSE via `./yaist-0.3.1-x86_64.AppImage
+- Works without FUSE via `./GreyADM-0.4.5-x86_64.AppImage
   --appimage-extract` then running `squashfs-root/AppRun`.
 
-## Verification results (0.3.1)
+## Verification results (0.3.1 — historical record, pre-rebrand names)
 
 - **RPM (fedora:45, rootless podman):** `dnf install` resolves the
   `python3` dependency, `yast modules` lists modules, `dnf remove` clean.

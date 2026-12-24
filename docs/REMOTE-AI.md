@@ -2,7 +2,7 @@
 
 ## Hosts (SSH)
 
-Configuration: `~/.config/yaist/hosts.json` (0600, user-managed; nothing
+Configuration: `~/.config/greyadm/hosts.json` (0600, user-managed; nothing
 hardcoded):
 
 ```json
@@ -26,13 +26,13 @@ hardcoded):
 "Remote VM host (libvirt over SSH)" lists VMs, networks and storage pools
 via virsh connection URIs `qemu+ssh://user@host/system`. virsh runs
 locally and tunnels over SSH; the remote machine needs libvirtd only —
-no virt-manager, no YaIST. VM actions (start/shutdown/etc.) go through
+no virt-manager, no GreyADM. VM actions (start/shutdown/etc.) go through
 the `virt_domain_action` op with a validated `uri` argument. Unavailable
 libvirt/permissions/connection failures are reported as messages.
 
 ## AI providers
 
-Configuration: `~/.config/yaist/ai.json` (0600). Multiple saved
+Configuration: `~/.config/greyadm/ai.json` (0600). Multiple saved
 providers; the active one is marked `*`. Built-in presets (all URLs
 editable): OpenAI, Anthropic, Google Gemini, DeepSeek, Ollama, LM Studio,
 Custom. Protocols: `openai`, `openai-compatible` (Basalt, llama.cpp, vLLM,
@@ -55,6 +55,6 @@ automatically.
 
 A sudoers command spec without arguments matches only argument-less
 invocations. The helper rule therefore allows arguments explicitly:
-`NOPASSWD: /usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py *`.
+`NOPASSWD: /usr/bin/python3 /usr/lib/greyadm/greyadm/core/helper.py *`.
 Without this, every privileged operation failed with "a password is
 required" under `sudo -n`.

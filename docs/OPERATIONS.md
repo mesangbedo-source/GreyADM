@@ -1,4 +1,4 @@
-# YaIST Operation Reference
+# GreyADM Operation Reference
 
 **Generated:** 2026-12-16  
 **Total operations:** 234  
@@ -336,7 +336,7 @@ replication continues with the next delta, never by resuming a stream.
 1. **Prepare:** Operation arguments are validated and a preview is generated (no execution).
 2. **Preview:** Human-readable preview shows commands, file edits, warnings, and rollback hints.
 3. **Confirm:** User confirms with explicit "YES" (irreversible operations require double confirmation).
-4. **Execute:** Helper runs commands via sudo, applies file edits atomically with backups, creates ephemeral secret files (0600), and logs to `/var/log/yaist.log`.
+4. **Execute:** Helper runs commands via sudo, applies file edits atomically with backups, creates ephemeral secret files (0600), and logs to `/var/log/greyadm.log`.
 5. **Verify:** Optional post-execution verification commands run.
 6. **Result:** Success/failure reported with any verification errors.
 

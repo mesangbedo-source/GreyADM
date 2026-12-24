@@ -1,4 +1,4 @@
-# MOK enrollment procedure (YaIST / yaist)
+# MOK enrollment procedure (GreyADM / greyadm)
 
 Module: **Security → Secure Boot and MOK** (native `mokutil` backend;
 no replacement utility, no AI-authorized enrollment).
@@ -22,12 +22,12 @@ no replacement utility, no AI-authorized enrollment).
      the request is refused (no duplicates).
    - Explicit confirmation is required. `mokutil --import` then runs on
      the terminal with the ncurses screen suspended: **enter and confirm
-     the one-time MOK password directly** — YaIST never sees, records or
+     the one-time MOK password directly** — GreyADM never sees, records or
      logs it.
-   - After a successful request, YaIST verifies the certificate appears
+   - After a successful request, GreyADM verifies the certificate appears
      in `--list-new` (pending) and shows the MokManager completion
      steps.
-5. Complete enrollment **at the next reboot** (YaIST never reboots for
+5. Complete enrollment **at the next reboot** (GreyADM never reboots for
    you): MokManager → *Enroll MOK* → Continue → one-time password →
    Yes → reboot.
 6. **Verify MOK Enrollment** after rebooting: `mokutil --test-key`

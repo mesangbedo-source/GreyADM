@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.4.5] - 2026-12-24
 
 ### Added
 
@@ -77,6 +77,30 @@ QA acceptance defects (docs/DEFECT-REGISTER.md):
 
 ### Changed
 
+- **Rebrand: YaIST -> GreyADM** (Grey Administration Manager; tagline
+  "Administration with less CLI."). Project, repository, packages and
+  executable renamed `yaist` -> `greyadm`; Python namespace
+  `yaist.*` -> `greyadm.*`; env vars `YAIST_*` -> `GREYADM_*` (older
+  names kept as fallbacks where they gate user data). TUI title is
+  "GreyADM Control Centre" with the tagline and version displayed on
+  the title bar (when terminal width allows) and in the terminal
+  title. Historical docs, changelog entries, screenshots and the
+  `legacy/` archive keep their original names.
+- **Packages:** DEB `greyadm_0.4.5_all.deb` (Conflicts/Replaces/
+  Breaks `yaist (<< 0.4.5)`; stadmin relationships retained), RPM
+  `greyadm-0.4.5-1.*` (Obsoletes `yaist < 0.4.5`, Provides
+  `yaist = 0.4.5`), AppImage `GreyADM-0.4.5-x86_64.AppImage`
+  (APPID `org.greyadm.GreyADM`). Dependency structure unchanged
+  (lvm2 Recommends, cryptsetup/btrfs alternations).
+- **Config migration on upgrade:** DEB postinst / RPM %post migrate
+  `~/.config/yaist` -> `~/.config/greyadm` and
+  `~/.local/state/yaist` -> `~/.local/state/greyadm` (and the
+  stadmin-era sources when no newer era exists), plus the app-managed
+  system paths (`/var/log/yaist*`, `/var/backups/yaist`, apt-proxy,
+  pwquality, `cron.d/yaist-*`, `sudoers.d/yaist-*` drop-ins). Rules:
+  greyadm wins when both eras are present; older data is left intact
+  (never deleted); ownership/modes preserved; repeatable. The `yaist`
+  executable is not kept.
 - Rebuilt `YaIST-0.4.4-x86_64.AppImage` from current 0.4.4 source:
   `packaging/build-appimage.sh` default VERSION 0.4.3 -> 0.4.4 and
   desktop-entry branding aligned to YaIST ("YaIST System

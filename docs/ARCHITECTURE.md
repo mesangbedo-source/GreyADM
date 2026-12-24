@@ -1,4 +1,4 @@
-# YaIST Architecture
+# GreyADM Architecture
 
 **Version:** 0.2.4  
 **Date:** 2026-12-16
@@ -7,7 +7,7 @@
 
 ## Overview
 
-YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses system administration suite for Debian/Ubuntu/Mint, Fedora and openSUSE systems. It provides a comprehensive set of storage, software, network, security, and virtualisation management tools through a modular, validated, and auditable architecture.
+GreyADM is a YaST-inspired NCurses system administration suite for Debian/Ubuntu/Mint, Fedora and openSUSE systems. It provides a comprehensive set of storage, software, network, security, and virtualisation management tools through a modular, validated, and auditable architecture.
 
 ---
 
@@ -21,7 +21,7 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 
 4. **NCurses compatibility:** All UI components work in terminals without X, support SSH, terminal resizing, and function-key navigation.
 
-5. **Local installation:** `yaist`, `yaist2`, `yaist` commands available immediately; Xfce menu entry launches NCurses centre in terminal.
+5. **Local installation:** the `greyadm` command is available immediately (single launcher; no legacy `yast`/`yaist` aliases); the desktop entry launches the NCurses centre in a terminal.
 
 6. **No destructive operations during development:** All storage testing is read-only; destructive features are implemented but require manual validation.
 
@@ -33,31 +33,31 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 ┌─────────────────────────────────────────────────────────┐
 │  UI Layer (NCurses)                                     │
 │  - Control centre, modules, widgets                     │
-│  - src/yaist/ui/, src/yaist/modules/                │
+│  - src/greyadm/ui/, src/greyadm/modules/                │
 └─────────────────────────────────────────────────────────┘
                           ↓
 ┌─────────────────────────────────────────────────────────┐
 │  Module Layer                                           │
 │  - 11 modules (partitioner, zfs, btrfs, software, ...)  │
-│  - src/yaist/modules/*.py                             │
+│  - src/greyadm/modules/*.py                             │
 └─────────────────────────────────────────────────────────┘
                           ↓
 ┌─────────────────────────────────────────────────────────┐
 │  Operation Layer                                        │
 │  - 234 typed operations, validated arguments            │
-│  - src/yaist/core/ops*.py                             │
+│  - src/greyadm/core/ops*.py                             │
 └─────────────────────────────────────────────────────────┘
                           ↓
 ┌─────────────────────────────────────────────────────────┐
 │  Helper Layer (privileged executor)                     │
 │  - sudo-only, audited, ephemeral secrets                │
-│  - src/yaist/core/helper.py                           │
+│  - src/greyadm/core/helper.py                           │
 └─────────────────────────────────────────────────────────┘
                           ↓
 ┌─────────────────────────────────────────────────────────┐
 │  Probe Layer (read-only inventory)                      │
 │  - 8 probes (disks, filesystems, mounts, raid, lvm, ...)│
-│  - src/yaist/probes/*.py                              │
+│  - src/greyadm/probes/*.py                              │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -70,32 +70,32 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 **Purpose:** Collect read-only system information without mutation.
 
 **Components:**
-- `src/yaist/probes/base.py`: Shared probe infrastructure (run, have, unavailable)
-- `src/yaist/probes/disks.py`: lsblk -J (disks, partitions, stable ids)
-- `src/yaist/probes/filesystems.py`: blkid -o export
-- `src/yaist/probes/mounts.py`: findmnt -J
-- `src/yaist/probes/raid.py`: /proc/mdstat, mdadm --detail
-- `src/yaist/probes/lvm.py`: vgs/pvs/lvs --reportformat json
-- `src/yaist/probes/luks.py`: lsblk (crypto_LUKS detection)
-- `src/yaist/probes/btrfs.py`: btrfs filesystem show
-- `src/yaist/probes/zfs.py`: zpool/zfs list
+- `src/greyadm/probes/base.py`: Shared probe infrastructure (run, have, unavailable)
+- `src/greyadm/probes/disks.py`: lsblk -J (disks, partitions, stable ids)
+- `src/greyadm/probes/filesystems.py`: blkid -o export
+- `src/greyadm/probes/mounts.py`: findmnt -J
+- `src/greyadm/probes/raid.py`: /proc/mdstat, mdadm --detail
+- `src/greyadm/probes/lvm.py`: vgs/pvs/lvs --reportformat json
+- `src/greyadm/probes/luks.py`: lsblk (crypto_LUKS detection)
+- `src/greyadm/probes/btrfs.py`: btrfs filesystem show
+- `src/greyadm/probes/zfs.py`: zpool/zfs list
 
 **Contract:** Each probe exposes `collect() -> dict` returning JSON-serializable data with `available` flag. Probes never raise; they return `{"available": False, "reason": ...}` on failure.
 
-**Snapshot:** `src/yaist/inventory.py` runs all probes and merges into a single snapshot dict with timestamp.
+**Snapshot:** `src/greyadm/inventory.py` runs all probes and merges into a single snapshot dict with timestamp.
 
 ### Operation Registry
 
 **Purpose:** Define, validate, and preview privileged operations.
 
 **Components:**
-- `src/yaist/core/ops.py`: Registry, Prepared dataclass, Cmd/FileEdit/Pipeline/Ephemeral actions
-- `src/yaist/core/ops_storage.py`: 64 storage operations
-- `src/yaist/core/ops_software.py`: 20 software operations
-- `src/yaist/core/ops_users.py`: 24 security operations
-- `src/yaist/core/ops_system.py`: 28 system operations
-- `src/yaist/core/ops_network.py`: 24 network operations
-- `src/yaist/core/ops_virt.py`: 18 virtualisation operations
+- `src/greyadm/core/ops.py`: Registry, Prepared dataclass, Cmd/FileEdit/Pipeline/Ephemeral actions
+- `src/greyadm/core/ops_storage.py`: 64 storage operations
+- `src/greyadm/core/ops_software.py`: 20 software operations
+- `src/greyadm/core/ops_users.py`: 24 security operations
+- `src/greyadm/core/ops_system.py`: 28 system operations
+- `src/greyadm/core/ops_network.py`: 24 network operations
+- `src/greyadm/core/ops_virt.py`: 18 virtualisation operations
 
 **Contract:** Each operation is registered with `@register("op_name")` decorator and accepts a dict of validated arguments. The prepare function returns a `Prepared` object with:
 - `op`: operation name
@@ -113,8 +113,8 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 **Purpose:** Execute validated operations with root privileges, audit logging, and secret handling.
 
 **Components:**
-- `src/yaist/core/helper.py`: Privileged executor
-- `/etc/sudoers.d/99-yaist`: Narrow sudo rule
+- `src/greyadm/core/helper.py`: Privileged executor
+- `/etc/sudoers.d/99-greyadm`: Narrow sudo rule
 
 **Modes:**
 - `--prepare OP [json-args]`: Validate and preview (no execution)
@@ -128,8 +128,8 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 - Arguments re-validated by prepare function
 - Commands run without shell (subprocess with argv list)
 - Secrets passed via stdin or temporary 0600 files
-- All activity logged to `/var/log/yaist.log` with redacted arguments
-- File edits are atomic with timestamped backups in `/var/backups/yaist/`
+- All activity logged to `/var/log/greyadm.log` with redacted arguments
+- File edits are atomic with timestamped backups in `/var/backups/greyadm/`
 
 **Execution flow:**
 1. Parse JSON plan from stdin
@@ -148,7 +148,7 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 **Purpose:** Prepare, preview, confirm, and execute operations through the helper.
 
 **Components:**
-- `src/yaist/core/execute.py`: prepare_local, run_helper, plan_execute
+- `src/greyadm/core/execute.py`: prepare_local, run_helper, plan_execute
 
 **Functions:**
 - `prepare_local(op, args)`: Prepare without privilege (for preview)
@@ -160,9 +160,9 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 **Purpose:** NCurses-based interactive interface with categorized module navigation.
 
 **Components:**
-- `src/yaist/ui/control_centre.py`: Main control centre loop
-- `src/yaist/modules/base.py`: ModuleContext, curses widgets, operation runner
-- `src/yaist/modules/*.py`: 11 module implementations
+- `src/greyadm/ui/control_centre.py`: Main control centre loop
+- `src/greyadm/modules/base.py`: ModuleContext, curses widgets, operation runner
+- `src/greyadm/modules/*.py`: 11 module implementations
 
 **Widgets:**
 - `menu`: Vertical menu with keyboard navigation
@@ -179,17 +179,17 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 **Purpose:** Interactive module implementations for each administration domain.
 
 **Components:**
-- `src/yaist/modules/partitioner.py`: Expert Partitioner
-- `src/yaist/modules/storage_zfs.py`: ZFS module
-- `src/yaist/modules/storage_btrfs.py`: Btrfs module
-- `src/yaist/modules/software.py`: Software management
-- `src/yaist/modules/services.py`: Systemd services
-- `src/yaist/modules/network.py`: Network configuration
-- `src/yaist/modules/users.py`: Users & security
-- `src/yaist/modules/bootloader.py`: Bootloader & kernel
-- `src/yaist/modules/system.py`: System administration
-- `src/yaist/modules/hardware.py`: Hardware information
-- `src/yaist/modules/apps.py`: Virtualisation & containers
+- `src/greyadm/modules/partitioner.py`: Expert Partitioner
+- `src/greyadm/modules/storage_zfs.py`: ZFS module
+- `src/greyadm/modules/storage_btrfs.py`: Btrfs module
+- `src/greyadm/modules/software.py`: Software management
+- `src/greyadm/modules/services.py`: Systemd services
+- `src/greyadm/modules/network.py`: Network configuration
+- `src/greyadm/modules/users.py`: Users & security
+- `src/greyadm/modules/bootloader.py`: Bootloader & kernel
+- `src/greyadm/modules/system.py`: System administration
+- `src/greyadm/modules/hardware.py`: Hardware information
+- `src/greyadm/modules/apps.py`: Virtualisation & containers
 
 **Contract:** Each module exposes `run(ctx: ModuleContext) -> None` which draws interactive views and returns when the user quits the module.
 
@@ -201,7 +201,7 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 
 ### Read-Only Inventory
 
-1. User runs `yaist report` or opens control centre.
+1. User runs `greyadm report` or opens control centre.
 2. `inventory.collect_snapshot()` runs all 8 probes.
 3. Each probe collects data via subprocess (lsblk, blkid, findmnt, etc.).
 4. Probes return JSON-serializable dicts with `available` flag.
@@ -239,12 +239,12 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 ### Sudo-Only Execution
 
 - Helper requires root (euid == 0).
-- Narrow sudoers rule: `<user> ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/yaist/yaist/core/helper.py`
+- Narrow sudoers rule: `<user> ALL=(root) NOPASSWD: /usr/bin/python3 /usr/lib/greyadm/greyadm/core/helper.py`
 - No NOPASSWD for arbitrary commands.
 
 ### Audit Logging
 
-- All operations logged to `/var/log/yaist.log`.
+- All operations logged to `/var/log/greyadm.log`.
 - Arguments are redacted (passwords, passphrases, secrets).
 - Log includes timestamp, uid, operation name, result.
 
@@ -252,12 +252,12 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 
 - Passwords/passphrases passed via stdin or temporary 0600 files.
 - Secrets are redacted in logs and previews.
-- Ephemeral files are created in `/run/yaist-keys/` with 0600 mode.
+- Ephemeral files are created in `/run/greyadm-keys/` with 0600 mode.
 
 ### Atomic File Edits
 
 - Configuration files are written atomically (write to temp, fsync, rename).
-- Timestamped backups are created in `/var/backups/yaist/`.
+- Timestamped backups are created in `/var/backups/greyadm/`.
 - Rollback is possible by restoring from backup.
 
 ---
@@ -266,26 +266,26 @@ YaIST (pronounced /jeɪst/, rhyming with *taste*) is a YaST-inspired NCurses sys
 
 ### Adding a New Operation
 
-1. Add operation to `src/yaist/core/ops_*.py` using `@register("op_name")` decorator.
+1. Add operation to `src/greyadm/core/ops_*.py` using `@register("op_name")` decorator.
 2. Validate arguments with `v_*` helpers from `util.py`.
 3. Return `Prepared` object with commands, file edits, warnings, rollback hint.
-4. Test with `yaist prepare <op> '<args>'`.
+4. Test with `greyadm prepare <op> '<args>'`.
 5. Update `docs/OPERATIONS.md`.
 
 ### Adding a New Module
 
-1. Create `src/yaist/modules/<name>.py`.
+1. Create `src/greyadm/modules/<name>.py`.
 2. Implement `run(ctx: ModuleContext) -> None` function.
 3. Register module with `@register_module(key, category, title, description, run_fn)`.
-4. Add import to `src/yaist/modules/__init__.py` `load_all()`.
-5. Test with `yaist <name>`.
+4. Add import to `src/greyadm/modules/__init__.py` `load_all()`.
+5. Test with `greyadm <name>`.
 
 ### Adding a New Probe
 
-1. Create `src/yaist/probes/<name>.py`.
+1. Create `src/greyadm/probes/<name>.py`.
 2. Implement `collect() -> dict` function.
-3. Add to `src/yaist/probes/__init__.py` PROBES list.
-4. Test with `yaist report` or `yaist json`.
+3. Add to `src/greyadm/probes/__init__.py` PROBES list.
+4. Test with `greyadm report` or `greyadm json`.
 
 ---
 

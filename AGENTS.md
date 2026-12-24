@@ -1,13 +1,13 @@
-# AGENTS.md — YaIST repository rules
+# AGENTS.md — GreyADM repository rules
 
 ## MANDATORY ISOLATION POLICY (non-negotiable, overrides everything)
 
 The dedicated KVM virtual machine **`woxi@192.168.122.218` (hostname
 `yaistDebian`)** is the **exclusive development, testing, debugging and
-execution environment for YaIST**. This applies to Pi, OpenCode, all
+execution environment for GreyADM**. This applies to Pi, OpenCode, all
 subagents, automated tests and development scripts.
 
-- All YaIST development, testing, debugging and disk manipulation must
+- All GreyADM development, testing, debugging and disk manipulation must
   take place **inside this VM**. The Ryzen host (`ryzen`) provides only
   the LLM inference service (basalt endpoint, `192.168.1.151:11434`) and
   serves as the backup location of this repository.
