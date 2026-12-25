@@ -56,6 +56,13 @@ and dependency resolution.
 Tested on Debian, Fedora and openSUSE (these are the only distributions
 with verified evidence; no other distribution is claimed).
 
+Native package-manager installation and automatic updates (openSUSE
+Leap/Tumbleweed, Fedora 45, Debian 13, Ubuntu 24.04) are published on the
+openSUSE Build Service — see [docs/OBS-DISTRIBUTION.md](docs/OBS-DISTRIBUTION.md)
+for verified repository setup, update/uninstall instructions and known
+limitations. The instructions below cover the static GitHub release
+artifacts.
+
 **Debian** (package `greyadm_0.4.5_all.deb`):
 
 ```sh

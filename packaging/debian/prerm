@@ -1,0 +1,4 @@
+#!/bin/bash
+# greyadm DEB prerm — mirrors packaging/build-deb.sh: remove the sudoers rule.
+rm -f /etc/sudoers.d/99-greyadm
+exit 0

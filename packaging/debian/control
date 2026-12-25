@@ -1,0 +1,21 @@
+Source: greyadm
+Maintainer: Moses Olabhele Esangbedo <moses@esangbedo.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: greyadm
+Architecture: all
+Depends: python3 (>= 3.8), python3-apt | python3-aptdaemon, util-linux,
+ cryptsetup | cryptsetup-bin, btrfs-progs | btrfs, openssh-client
+Recommends: lvm2
+Conflicts: stadmin (<< 0.4.0), yaist (<< 0.4.5)
+Replaces: stadmin (<< 0.4.0), yaist (<< 0.4.5)
+Breaks: yaist (<< 0.4.5)
+Description: GreyADM - Grey Administration Manager
+  NCurses system administration suite for Debian and Ubuntu based
+  systems (renamed from YaIST in 0.4.5). Conventional and
+  AI-assisted administration, SSH remote management,
+  storage/software/hardware modules. All privileged operations go
+  through a validated helper with explicit confirmation and audit
+  logging. Administration with less CLI.

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GreyADM
+Comment=Administration with less CLI.
+Exec=xfce4-terminal --title="GreyADM Control Centre" -x /usr/bin/python3 -m greyadm
+Icon=utilities-system-settings
+Terminal=false
+Categories=System;Settings;
+Keywords=greyadm;system;administration;storage;

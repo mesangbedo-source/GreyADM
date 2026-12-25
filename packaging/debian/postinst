@@ -1,0 +1,75 @@
+#!/bin/bash
+set -e
+# greyadm DEB postinst — mirrors packaging/build-deb.sh (approved 0.4.5
+# artifact logic). Deviation for OBS-built packages: the approved script
+# bakes SUDO_USER in at build time; OBS builds have no installer context,
+# so the installing user is resolved at install time (SUDO_USER ->
+# logname -> root). Migration rules are unchanged: newest era wins, an
+# existing greyadm config always wins, older data is never deleted,
+# mv preserves ownership/modes, repeatable.
+if [ -n "${SUDO_USER:-}" ]; then
+  USER_NAME="$SUDO_USER"
+else
+  USER_NAME="$(logname 2>/dev/null || echo root)"
+fi
+# migrate one user config dir: newest era wins, older data untouched
+migrate_user_dir() {
+  sub="$1"    # e.g. .config  (relative to $HOME)
+  home="$2"
+  [ -n "$home" ] || return 0
+  if [ -d "$home/$sub/greyadm" ]; then
+    return 0   # greyadm config already present: leave everything alone
+  elif [ -d "$home/$sub/yaist" ]; then
+    mv "$home/$sub/yaist" "$home/$sub/greyadm"
+  elif [ -d "$home/$sub/stadmin" ]; then
+    mv "$home/$sub/stadmin" "$home/$sub/greyadm"
+  else
+    return 0
+  fi
+  chown -R "$USER_NAME:" "$home/$sub/greyadm" || true
+}
+USER_HOME=$(getent passwd "$USER_NAME" | cut -d: -f6)
+migrate_user_dir ".config" "$USER_HOME"
+migrate_user_dir ".local/state" "$USER_HOME"
+
+# system-level renames (root-owned; mv preserves ownership/modes;
+# never clobber an existing greyadm target)
+migrate_sys() {
+  src="$1"; dst="$2"
+  if [ -e "$src" ] && [ ! -e "$dst" ]; then mv "$src" "$dst"; fi
+  return 0
+}
+migrate_sys /var/log/yaist.log /var/log/greyadm.log
+migrate_sys /var/log/yaist /var/log/greyadm
+migrate_sys /var/backups/yaist /var/backups/greyadm
+migrate_sys /etc/apt/apt.conf.d/99yaist-proxy /etc/apt/apt.conf.d/99greyadm-proxy
+migrate_sys /etc/security/pwquality.conf.d/99-yaist.conf /etc/security/pwquality.conf.d/99-greyadm.conf
+for f in /etc/cron.d/yaist-*; do
+  [ -e "$f" ] || continue
+  migrate_sys "$f" "/etc/cron.d/greyadm-$(basename "$f" | sed 's/^yaist-//')"
+done
+for f in /etc/sudoers.d/yaist-*; do
+  [ -e "$f" ] || continue
+  migrate_sys "$f" "/etc/sudoers.d/greyadm-$(basename "$f" | sed 's/^yaist-//')"
+done
+
+# stale-bytecode cleanup (mirrors the RPM %post): runtime-created,
+# root-owned __pycache__ can shadow refreshed sources on same-NVR
+# reinstalls (root cause of the historical stale-title incident).
+# Covers the current install path and orphaned pre-rename era dirs
+# (unowned files dpkg cannot remove on upgrade). Never fail the install.
+find /usr/lib/greyadm /usr/lib/yaist -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+
+HELPER_PATH="/usr/lib/greyadm/greyadm/core/helper.py"
+cat > /etc/sudoers.d/99-greyadm <<EOF
+# greyadm: narrow sudo rules for the helper and the iotop monitor
+# NOTE: a sudoers command spec without arguments only matches argument-less
+# invocations, so the helper rule must allow arguments explicitly.
+$USER_NAME ALL=(root) NOPASSWD: /usr/bin/python3 $HELPER_PATH *
+$USER_NAME ALL=(root) NOPASSWD: /usr/sbin/iotop
+EOF
+chmod 0440 /etc/sudoers.d/99-greyadm
+visudo -cf /etc/sudoers.d/99-greyadm || true
+# retire the previous eras' helper drop-ins (superseded by 99-greyadm)
+rm -f /etc/sudoers.d/99-yaist /etc/sudoers.d/99-stadmin
+exit 0
