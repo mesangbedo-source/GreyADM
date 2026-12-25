@@ -285,6 +285,28 @@ make mature Linux administration tools accessible through a centralized
 control panel, reuse existing open-source solutions where appropriate, and
 introduce artificial intelligence where it provides genuine practical value.
 
+### Why Grey?
+
+The name GreyADM is inspired by Grey Systems Theory, in which grey
+represents incomplete information rather than a visual colour.
+
+Software systems exist within continuously evolving environments.
+Technologies change, knowledge expands, user requirements develop, and new
+operational challenges emerge. Consequently, no software application can
+reasonably claim absolute completeness or anticipate every possible future
+requirement.
+
+GreyADM embraces this reality through continuous improvement, practical
+reliability and verified functionality within the defined scope of each
+release.
+
+Recognizing incompleteness does not mean accepting defects, poor engineering
+or unreliable software. A release should satisfy its declared requirements,
+even when the broader vision remains open to further development.
+
+The Grey philosophy therefore distinguishes between being complete within a
+defined scope and being absolutely complete in an evolving world.
+
 GreyADM aims to support both conventional system administration and
 AI-assisted problem resolution. With **OK**, users can perform conventional
 administration operations. With **AI OK**, a configured large language model
