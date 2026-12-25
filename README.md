@@ -18,8 +18,7 @@ Two distinct roles of artificial intelligence are involved, and they should
 not be confused:
 
 - **AI in development** — GreyADM is built through human-directed, agentic
-  AI-assisted software engineering (see
-  [Development and Quality Assurance](#development-and-quality-assurance)).
+  AI-assisted software engineering.
 - **AI in administration** — GreyADM optionally integrates configurable
   large language models into administration workflows; this is a
   user-configured application feature, not part of how the software was
@@ -219,33 +218,6 @@ administrator's own remote session.
 can destroy data irreversibly. Use them only on the intended devices, verify
 device identity before confirming, and exercise destructive workflows in
 disposable environments first.
-
-## Development and Quality Assurance
-
-GreyADM is developed through human-directed, agentic AI-assisted software
-engineering. Development and independent quality assurance responsibilities
-are separated through a multi-agent workflow.
-
-Release validation includes automated testing, distribution-specific
-virtual-machine testing, packaging verification, source provenance checks and
-independent acceptance reviews. Destructive storage tests are restricted to
-designated test environments.
-
-GitHub serves as the authoritative source repository, while the openSUSE
-Build Service provides package building, signing and distribution.
-
-Responsibilities:
-
-- **Human project maintainer** — direction, decisions, approvals, and
-  acceptance of releases and documentation.
-- **Agent A (development)** — software development, packaging and build
-  commissioning.
-- **Agent B (quality assurance)** — independent testing, verification and
-  acceptance review, separate from development.
-
-The OBS build and publication infrastructure is operational. Automatic
-GitHub-release-triggered OBS builds (CI/CD integration) have not been
-configured; OBS package updates are submitted by the maintainer.
 
 ## Migration from YaIST
 
