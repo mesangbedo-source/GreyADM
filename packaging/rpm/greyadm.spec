@@ -12,7 +12,7 @@
 # behalf). Adding a real license is recommended.
 
 Name:           greyadm
-Version:        0.4.5
+Version:        1.0
 Release:        1%{?dist}
 Summary:        GreyADM - Grey Administration Manager
 License:        LicenseRef-Project-License-Undeclared
@@ -128,6 +128,9 @@ rm -f /etc/sudoers.d/99-yaist /etc/sudoers.d/99-stadmin
 /usr/share/applications/greyadm.desktop
 
 %changelog
+* Sat Dec 26 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 1.0-1
+- Version milestone 0.4.5 -> 1.0. No functional changes since 0.4.5;
+  packaging metadata and docs updated for the 1.0 release tree.
 * Thu Dec 24 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 0.4.5-1
 - Rebrand: YaIST -> GreyADM (Grey Administration Manager); package,
   executable, Python namespace, config/runtime paths and desktop

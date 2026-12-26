@@ -90,31 +90,32 @@ Launch with `sudo greyadm` (administration tasks require root).
 version. They install manually and are not tracked by a repository, so
 updates are manual:
 
-**Debian** (package `greyadm_0.4.5_all.deb`):
+**Debian** (package `greyadm-1.0-debian13.deb`):
 
 ```sh
-sudo apt install ./greyadm_0.4.5_all.deb
-# or: sudo dpkg -i greyadm_0.4.5_all.deb && sudo apt-get -f install
+sudo apt install ./greyadm-1.0-debian13.deb
+# or: sudo dpkg -i greyadm-1.0-debian13.deb && sudo apt-get -f install
 ```
 
-**Fedora** (package `greyadm-0.4.5-1.fc45.noarch.rpm`):
+**Fedora** (package `greyadm-1.0-fedora45.rpm`):
 
 ```sh
-sudo dnf install ./greyadm-0.4.5-1.fc45.noarch.rpm
+sudo dnf install ./greyadm-1.0-fedora45.rpm
 ```
 
-**openSUSE** (package `greyadm-0.4.5-1.noarch.rpm`):
+**openSUSE** (package `greyadm-1.0-leap16.1.rpm`; Tumbleweed:
+`greyadm-1.0-tumbleweed-snapshot20261224.rpm`):
 
 ```sh
-sudo zypper install ./greyadm-0.4.5-1.noarch.rpm
+sudo zypper install ./greyadm-1.0-leap16.1.rpm
 ```
 
-**AppImage** (`GreyADM-0.4.5-x86_64.AppImage`):
+**AppImage** (`GreyADM-1.0-x86_64.AppImage`):
 
 ```sh
-chmod +x GreyADM-0.4.5-x86_64.AppImage
-./GreyADM-0.4.5-x86_64.AppImage          # run (needs FUSE)
-./GreyADM-0.4.5-x86_64.AppImage --appimage-extract   # or extract & run squashfs-root/AppRun
+chmod +x GreyADM-1.0-x86_64.AppImage
+./GreyADM-1.0-x86_64.AppImage          # run (needs FUSE)
+./GreyADM-1.0-x86_64.AppImage --appimage-extract   # or extract & run squashfs-root/AppRun
 ```
 
 AppImage prerequisites and limitations: an x86_64 Linux host with python3
@@ -221,7 +222,7 @@ disposable environments first.
 
 ## Migration from YaIST
 
-Upgrading from the `yaist` package replaces it (`yaist` << 0.4.5 is
+Upgrading from the `yaist` package replaces it (`yaist` << 1.0 is
 broken/replaced by `greyadm` on DEB; obsoleted on RPM). User configuration
 (`~/.config/yaist`, `~/.local/state/yaist`) is migrated to
 `~/.config/greyadm` / `~/.local/state/greyadm` automatically by the package

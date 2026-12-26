@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0] - 2026-12-26
+
+### Added
+
+- Version milestone: 0.4.5 -> 1.0. No functional changes since 0.4.5;
+  stable-release packaging of the 0.4.5 tree (GreyADM rebrand, storage
+  monitoring gaps closed, QA acceptance fixes). Release artifacts are
+  distro-named: greyadm-1.0.tar.xz, greyadm-1.0-debian13.deb,
+  greyadm-1.0-ubuntu27.04.deb, greyadm-1.0-fedora45.rpm,
+  greyadm-1.0-leap16.1.rpm,
+  greyadm-1.0-tumbleweed-snapshot20261224.rpm,
+  GreyADM-1.0-x86_64.AppImage.
+
 ## [0.4.5] - 2026-12-24
 
 ### Added

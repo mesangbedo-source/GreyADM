@@ -1,26 +1,31 @@
-# Packaging & build instructions (0.4.5)
+# Packaging & build instructions (1.0)
 
 Three distributable formats are produced from this repository. The
 application is pure Python (standard library only); the executable name
 and module path (`greyadm` / `python3 -m greyadm`) are identical in all
 packages.
 
-Artifacts (current release): `greyadm_0.4.5_all.deb` (repo root, per
-build script convention), `greyadm-0.4.5-1*.rpm` (+ `.src.rpm`) under
-`build/rpm/`, `GreyADM-0.4.5-x86_64.AppImage` under `build/appimage/`,
-`SHA256SUMS`.
+Artifacts (current release, distro-named release tree):
+`greyadm-1.0.tar.xz`, `greyadm-1.0-debian13.deb`,
+`greyadm-1.0-ubuntu27.04.deb`, `greyadm-1.0-fedora45.rpm`,
+`greyadm-1.0-leap16.1.rpm`,
+`greyadm-1.0-tumbleweed-snapshot20261224.rpm`,
+`GreyADM-1.0-x86_64.AppImage`, `SHA256SUMS`. The build scripts below
+still emit their conventional names (`greyadm_1.0_all.deb`,
+`greyadm-1.0-1*.rpm`, ...); artifacts are renamed to the release
+names when the release tree is assembled.
 
 ## DEB
 
 ```sh
-SUDO_USER=<user> bash packaging/build-deb.sh 0.4.5   # -> greyadm_0.4.5_all.deb
-sudo dpkg -i greyadm_0.4.5_all.deb
+SUDO_USER=<user> bash packaging/build-deb.sh 1.0   # -> greyadm_1.0_all.deb
+sudo dpkg -i greyadm_1.0_all.deb
 ```
 
 - `arch: all` (pure Python); depends: python3, util-linux, lvm2
   (Recommends), cryptsetup, btrfs-progs, openssh-client (as declared in
   the control).
-- Rename transition: `Conflicts/Replaces/Breaks: yaist (<< 0.4.5)`
+- Rename transition: `Conflicts/Replaces/Breaks: yaist (<< 1.0)`
   (the pre-rename package is replaced on upgrade; stadmin-era
   relationships retained). postinst migrates `~/.config/yaist` ->
   `~/.config/greyadm` (greyadm wins when both exist; older data left
@@ -29,7 +34,7 @@ sudo dpkg -i greyadm_0.4.5_all.deb
   configuration lives in `~/.config/greyadm/` and survives upgrades
   (dpkg never touches it).
 - Isolated verification: `podman run --rm -v $PWD:/src:Z
-  mirror.gcr.io/library/debian:trixie bash -c "dpkg -i /src/greyadm_0.4.5_all.deb && greyadm modules | head -2 && dpkg -r greyadm"`
+  mirror.gcr.io/library/debian:trixie bash -c "dpkg -i /src/greyadm_1.0_all.deb && greyadm modules | head -2 && dpkg -r greyadm"`
   (docker.io is unreachable from this network; the GCR mirror is used).
 - The package does not ship or overwrite any SUSE YaST component; the
   rename away from `yast`-prefixed names also removes any namespace
@@ -38,7 +43,7 @@ sudo dpkg -i greyadm_0.4.5_all.deb
 ## RPM (Fedora 45 via rootless Podman; openSUSE builds the same spec natively)
 
 ```sh
-bash packaging/build-rpm.sh 0.4.5   # -> build/rpm/greyadm-0.4.5-1*.rpm (+ .src.rpm)
+bash packaging/build-rpm.sh 1.0   # -> build/rpm/greyadm-1.0-1*.rpm (+ .src.rpm)
 ```
 
 - Source tree is staged with `git archive HEAD src/` (tracked files only —
@@ -58,20 +63,22 @@ bash packaging/build-rpm.sh 0.4.5   # -> build/rpm/greyadm-0.4.5-1*.rpm (+ .src.
 - `License: LicenseRef-Project-License-Undeclared` — the repository has
   no LICENSE file; no license is claimed on the project's behalf.
   Adding a LICENSE is recommended before wider distribution.
-- Rename transition: `Obsoletes: yaist < 0.4.5` + `Provides:
-  yaist = 0.4.5`; `%post` carries the stale-bytecode cleanup and the
+- Rename transition: `Obsoletes: yaist < 1.0` + `Provides:
+  yaist = 1.0`; `%post` carries the stale-bytecode cleanup and the
   stadmin -> yaist -> greyadm config migration (per home directory;
   greyadm wins, older data left intact).
-- `Release: 1%{?dist}` — on openSUSE Leap the macro is empty, yielding
-  the openSUSE convention `greyadm-0.4.5-1.noarch.rpm` (no dist
-  suffix); the same spec builds natively there.
+- `Release: 1%{?dist}` — on openSUSE the macro is empty, yielding
+  `greyadm-1.0-1.noarch.rpm` (no dist suffix); the same spec builds
+  natively there. Release-tree names are distro-tagged
+  (`greyadm-1.0-leap16.1.rpm`,
+  `greyadm-1.0-tumbleweed-snapshot20261224.rpm`).
 - Fedora build dependencies are installed only inside the container;
   nothing is installed on the host.
 
 ## AppImage
 
 ```sh
-bash packaging/build-appimage.sh 0.4.5   # -> build/appimage/GreyADM-0.4.5-x86_64.AppImage
+bash packaging/build-appimage.sh 1.0   # -> build/appimage/GreyADM-1.0-x86_64.AppImage
 ```
 
 - AppDir layout: `usr/lib/greyadm/greyadm/` — the application (no
@@ -88,7 +95,7 @@ bash packaging/build-appimage.sh 0.4.5   # -> build/appimage/GreyADM-0.4.5-x86_6
   `~/.config/greyadm/` (outside the read-only image).
 - Privilege elevation uses the host `sudo` with the narrow sudoers rule
   (installed by the DEB package; on other systems run with sudo).
-- Works without FUSE via `./GreyADM-0.4.5-x86_64.AppImage
+- Works without FUSE via `./GreyADM-1.0-x86_64.AppImage
   --appimage-extract` then running `squashfs-root/AppRun`.
 
 ## Verification results (0.3.1 — historical record, pre-rebrand names)

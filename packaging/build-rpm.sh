@@ -12,11 +12,11 @@
 # so the image pull and the in-container dnf both go through the SOCKS5
 # proxy on the libvirt host bridge. Override/disable with GREYADM_RPM_PROXY
 # (YAIST_RPM_PROXY still honoured as a fallback), e.g.:
-#   GREYADM_RPM_PROXY= bash packaging/build-rpm.sh 0.4.5
+#   GREYADM_RPM_PROXY= bash packaging/build-rpm.sh 1.0
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-0.4.5}"
+VERSION="${1:-1.0}"
 PROXY="${GREYADM_RPM_PROXY-${YAIST_RPM_PROXY-socks5h://192.168.122.1:8891}}"
 IMAGE=registry.fedoraproject.org/fedora:45
 OUT=build/rpm

@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-0.4.5}"
+VERSION="${1:-1.0}"
 ARCH=x86_64
 NAME=GreyADM
 APPID=org.greyadm.GreyADM

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-0.4.5}"
+VERSION="${1:-1.0}"
 PKG="greyadm_${VERSION}_all.deb"
 BUILD="build/deb"
 
@@ -52,7 +52,7 @@ Breaks: yaist (<< $VERSION)
 Maintainer: Moses Olabhele Esangbedo <moses@esangbedo.com>
 Description: GreyADM - Grey Administration Manager
   NCurses system administration suite for Debian and Ubuntu based
-  systems (renamed from YaIST in $VERSION). Conventional and
+  systems (renamed from YaIST in 0.4.5). Conventional and
   AI-assisted administration, SSH remote management,
   storage/software/hardware modules. All privileged operations go
   through a validated helper with explicit confirmation and audit
