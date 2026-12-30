@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mesangbedo-source/GreyADM/releases">Downloads</a> ·
+  <a href="https://github.com/profmoses/GreyADM/releases">Downloads</a> ·
   <a href="#installation">Installation</a> ·
   <a href="FEATURES.md">Features</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
@@ -100,7 +100,7 @@ Linux Mint is served through the compatible Debian/Ubuntu `.deb` package. It is 
 
 ## Downloads
 
-No release packages are published for this repository yet. Published packages will be announced on the [GreyADM releases](https://github.com/mesangbedo-source/GreyADM/releases) page.
+No release packages are published for this repository yet. Published packages will be announced on the [GreyADM releases](https://github.com/profmoses/GreyADM/releases) page.
 
 ## Verify downloads
 
@@ -319,7 +319,7 @@ GreyADM is an independent project inspired by YaST and the administration utilit
 
 ## Contributing
 
-Bug reports, feature suggestions and contributions are welcome through [GitHub Issues](https://github.com/mesangbedo-source/GreyADM/issues) and pull requests.
+Bug reports, feature suggestions and contributions are welcome through [GitHub Issues](https://github.com/profmoses/GreyADM/issues) and pull requests.
 
 When reporting a problem, please include the GreyADM version, Linux distribution, relevant system information and steps required to reproduce the issue.
 

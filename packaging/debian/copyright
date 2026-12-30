@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: greyadm
 Upstream-Contact: Moses Olabhele Esangbedo <moses@esangbedo.com>
-Source: https://github.com/mesangbedo-source/GreyADM
+Source: https://github.com/profmoses/GreyADM
 
 Files: *
 Copyright: 2026 Moses Olabhele Esangbedo

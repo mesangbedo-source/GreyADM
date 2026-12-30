@@ -7,7 +7,7 @@ update it with your distribution's native package manager.
 - OBS package: <https://build.opensuse.org/package/show/home:woximoxi/greyadm>
 - Download picker: <https://software.opensuse.org/download.html?project=home%3Awoximoxi&package=greyadm>
 - Maintainer: Moses Olabhele Esangbedo <moses@esangbedo.com> (OBS account: `woximoxi`)
-- Upstream: <https://github.com/mesangbedo-source/GreyADM>
+- Upstream: <https://github.com/profmoses/GreyADM>
 
 ## GitHub release artifacts vs OBS packages
 
@@ -181,7 +181,7 @@ Commit the generated files to `home:woximoxi/greyadm` (osc, as `woximoxi`).
 ## Publishing a new release through OBS (maintenance procedure)
 
 1. Identify the approved GitHub release tag and its source commit
-   (`https://api.github.com/repos/mesangbedo-source/GreyADM/releases/tags/<tag>`).
+   (`https://api.github.com/repos/profmoses/GreyADM/releases/tags/<tag>`).
 2. Verify the source commit against the release metadata.
 3. Run `bash packaging/obs-package.sh <version>` from the tag checkout.
 4. Commit the generated sources to `home:woximoxi/greyadm` (osc, as
