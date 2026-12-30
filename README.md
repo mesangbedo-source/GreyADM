@@ -100,11 +100,23 @@ Linux Mint is served through the compatible Debian/Ubuntu `.deb` package. It is 
 
 ## Downloads
 
-No release packages are published for this repository yet. Published packages will be announced on the [GreyADM releases](https://github.com/profmoses/GreyADM/releases) page.
+Release packages for the current release are published on the [GreyADM releases](https://github.com/profmoses/GreyADM/releases) page:
+
+| File | Distribution |
+|---|---|
+| `greyadm-1.0.1.tar.xz` | Source archive |
+| `greyadm-1.0.1-debian13.deb` | Debian 13 (trixie) |
+| `greyadm-1.0.1-ubuntu27.04.deb` | Ubuntu 27.04 (development) |
+| `greyadm-1.0.1-fedora45.rpm` | Fedora 45 |
+| `greyadm-1.0.1-opensuse-leap16.1.rpm` | openSUSE Leap 16.1 |
+| `greyadm-1.0.1-opensuse-tumbleweed-20261224.rpm` | openSUSE Tumbleweed (snapshot 2026-12-24) |
+| `GreyADM-1.0.1-x86_64.AppImage` | AppImage (x86-64) |
+
+Each release also publishes `SHA256SUMS`, its detached signature `SHA256SUMS.asc` and the public signing certificate `GreyADM-public-key.asc`.
 
 ## Verify downloads
 
-GreyADM release packages are covered by an OpenPGP-signed SHA-256 checksum manifest. The public signing certificate, the checksum manifest and its detached signature will be published alongside the first release; the verification procedure below applies to those files once published.
+GreyADM release packages are covered by an OpenPGP-signed SHA-256 checksum manifest. The public signing certificate, the checksum manifest and its detached signature are published alongside every release; the verification procedure below applies to those files.
 
 ### Signing identity
 
@@ -116,10 +128,10 @@ Primary OpenPGP fingerprint
 23BA CAB8 B04D CCF2 8351 7E89 5CCB 0F4D C680 C902
 ```
 
-GreyADM 1.0 signing subkey fingerprint
+GreyADM 1.0.1 signing subkey fingerprint
 
 ```text
-B609 E429 3C5C 6E43 B6B8 924B 5545 2DBC 0914 7C9D
+5161 0F00 7C63 5D0C 58E5 33FD 796B BB00 B5AE 4CAE
 ```
 
 ### 1. Inspect the public certificate
@@ -163,31 +175,31 @@ Download and verify the package for your distribution before installation.
 ### Debian 13
 
 ```bash
-sudo apt install ./greyadm-1.0-debian13.deb
+sudo apt install ./greyadm-1.0.1-debian13.deb
 ```
 
 ### Ubuntu 27.04
 
 ```bash
-sudo apt install ./greyadm-1.0-ubuntu27.04.deb
+sudo apt install ./greyadm-1.0.1-ubuntu27.04.deb
 ```
 
 ### Fedora 45
 
 ```bash
-sudo dnf install ./greyadm-1.0-fedora45.rpm
+sudo dnf install ./greyadm-1.0.1-fedora45.rpm
 ```
 
 ### openSUSE Leap 16.1
 
 ```bash
-sudo zypper install ./greyadm-1.0-leap16.1.rpm
+sudo zypper install ./greyadm-1.0.1-opensuse-leap16.1.rpm
 ```
 
 ### openSUSE Tumbleweed
 
 ```bash
-sudo zypper install ./greyadm-1.0-tumbleweed-snapshot20261224.rpm
+sudo zypper install ./greyadm-1.0.1-opensuse-tumbleweed-20261224.rpm
 ```
 
 ### AppImage
@@ -195,8 +207,8 @@ sudo zypper install ./greyadm-1.0-tumbleweed-snapshot20261224.rpm
 Make the downloaded AppImage executable and launch it.
 
 ```bash
-chmod +x GreyADM-1.0-x86_64.AppImage
-./GreyADM-1.0-x86_64.AppImage
+chmod +x GreyADM-1.0.1-x86_64.AppImage
+./GreyADM-1.0.1-x86_64.AppImage
 ```
 
 The AppImage requires an x86-64 Linux system with Python 3 and ncurses support. Direct execution requires FUSE.
@@ -204,7 +216,7 @@ The AppImage requires an x86-64 Linux system with Python 3 and ncurses support. 
 Where FUSE is unavailable, extract and run the AppImage.
 
 ```bash
-./GreyADM-1.0-x86_64.AppImage --appimage-extract
+./GreyADM-1.0.1-x86_64.AppImage --appimage-extract
 ./squashfs-root/AppRun
 ```
 
