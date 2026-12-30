@@ -271,9 +271,19 @@ def check_rpm(path: str, expected: dict) -> list:
         # %doc NOTICE LICENSING.md -> /usr/share/doc/<pkg>[-<version>]/.
         # RPM appends a version suffix and deliberately splits the documents
         # across the two directories, so require the UNION of all three.
+        # openSUSE relocates the doc tree to /usr/share/doc/packages (its
+        # distribution-standard %_docdir), so probe both layouts before
+        # reporting the directory missing.  The union requirement is
+        # unchanged: all three documents must still be found.
         dirs = []
-        for base in ("usr/share/licenses", "usr/share/doc"):
-            d = _rpm_docdir(root, base)
+        for base, alts in (("usr/share/licenses", ("usr/share/licenses",)),
+                           ("usr/share/doc",
+                            ("usr/share/doc", "usr/share/doc/packages"))):
+            d = None
+            for b in alts:
+                d = _rpm_docdir(root, b)
+                if d is not None:
+                    break
             if d is None:
                 out.append(f"RPM: no directory under {base}/")
             else:
