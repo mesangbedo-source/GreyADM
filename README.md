@@ -325,13 +325,21 @@ When reporting a problem, please include the GreyADM version, Linux distribution
 
 Remove passwords, private keys, access tokens and other sensitive information from diagnostic output before sharing it.
 
-## Maintainer
+## Author and Maintainer
 
-**Dr. Moses Olabhele Esangbedo**
+**[Moses Olabhele Esangbedo](https://esangbedo.com)**
 
-Applied AI Researcher, Software Developer and Open-Source Maintainer.
+Associate Professor in Management Science and Engineering
 
-Email: [moses@esangbedo.com](mailto:moses@esangbedo.com)
+Editor-in-Chief, [International Journal of Grey Systems](https://publish.thescienceinsight.com/index.php/ijgs/about/editorialTeam)
+
+- Grey Systems Theory
+- Decision Support Systems
+- Multi-Criteria Decision-Making
+- Agile and Digital Transformation
+
+**Website:** [esangbedo.com](https://esangbedo.com)
+**Email:** [moses@esangbedo.com](mailto:moses@esangbedo.com)
 
 ## Licence and attribution
 
