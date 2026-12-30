@@ -11,7 +11,7 @@
 # LICENSING.md files (included in this package via %license/%doc below).
 
 Name:           greyadm
-Version:        1.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        GreyADM - Grey Administration Manager
 License:        Apache-2.0
@@ -185,6 +185,11 @@ fi
 /usr/share/icons/hicolor/scalable/apps/greyadm.svg
 
 %changelog
+* Wed Dec 30 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 1.0.1-1
+- Maintenance release: licence inclusion enforcement across all
+  distribution formats, permanent automated licence verification,
+  packaging consistency and documentation updates.
+
 * Sun Dec 27 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 1.0-1
 - Official release: promotion from the accepted v0.7 security-corrected
   line (eff0ec6). Unified cross-distribution source; six integrated

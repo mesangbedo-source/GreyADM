@@ -16,7 +16,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-1.0}"
+VERSION="${1:-1.0.1}"
 PROXY="${GREYADM_RPM_PROXY-${YAIST_RPM_PROXY-}}"
 IMAGE=registry.fedoraproject.org/fedora:45
 OUT=build/rpm

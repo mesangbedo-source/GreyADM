@@ -1,3 +1,12 @@
+greyadm (1.0.1) unstable; urgency=medium
+
+  * Maintenance release: licence inclusion enforcement across all
+    distribution formats, permanent automated licence verification,
+    packaging consistency and documentation updates. No application
+    functionality changes.
+
+ -- Moses Olabhele Esangbedo <moses@esangbedo.com>  Wed, 30 Dec 2026 22:47:09 +0000
+
 greyadm (0.4.5) unstable; urgency=medium
 
   * OBS packaging of the approved GreyADM 0.4.5 release (upstream tag

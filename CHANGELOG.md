@@ -2,10 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.0.1] - 2026-12-30
+
+Maintenance release focused on software distribution, licensing,
+documentation and release integrity. This release introduces no new
+application features.
 
 ### Added
 
+- The complete Apache License 2.0 and the project attribution documents
+  (`LICENSE`, `NOTICE`, `LICENSING.md`) are now physically included in
+  every official distribution package.
+- Permanent automated licence inclusion verification
+  (`tests/licence_audit.py`, `tests/test_licence_inclusion.py`) covering
+  source archives, DEB, RPM, SRPM and AppImage artifacts, with negative
+  regression fixtures for missing, incomplete, corrupted or inconsistent
+  licensing documents.
 - Official GreyADM "Grey Prompt" branding: SVG masters under
   `assets/branding/` and the hicolor application icon set under
   `assets/icons/`, installed by the DEB, RPM and AppImage packaging
@@ -22,6 +34,13 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Packaging documentation is installed world-readable, and the Debian
+  copyright file is now installed alongside the documentation.
+- Package-level licence verification commands, expected installation
+  locations, required inspection tools and release acceptance
+  requirements are documented in `docs/PACKAGING.md`.
+- Updated author and maintainer information and official repository
+  links.
 - Desktop entries are distribution-neutral: the Debian launcher no
   longer hardcodes a terminal emulator, so the application launcher also
   works on desktop editions that do not ship it.
