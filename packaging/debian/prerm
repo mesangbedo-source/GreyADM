@@ -1,0 +1,6 @@
+#!/bin/bash
+# greyadm DEB prerm — mirrors packaging/build-deb.sh: GreyADM removes NO
+# sudoers file. Package removal must not drop admin-managed authorization
+# (security model: packages never auto-grant, and never auto-revoke
+# either; the admin owns /etc/sudoers.d).
+exit 0

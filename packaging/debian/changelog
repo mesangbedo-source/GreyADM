@@ -1,0 +1,13 @@
+greyadm (0.4.5) unstable; urgency=medium
+
+  * OBS packaging of the approved GreyADM 0.4.5 release (upstream tag
+    v0.4.5, commit 98f14b9e401981f73bb4f8028137ab2227bd1137).
+  * Debian packaging converted from packaging/build-deb.sh: payload,
+    entry point, desktop entry, sudoers rule and stadmin/yaist/greyadm
+    config-migration logic mirror the approved 0.4.5 artifact.
+    Deviation for OBS-built packages: the approved script bakes
+    SUDO_USER in at build time; OBS builds have no installer context,
+    so the installing user is resolved at install time (SUDO_USER ->
+    logname -> root). Migration rules are unchanged.
+
+ -- Moses Olabhele Esangbedo <moses@esangbedo.com>  Thu, 25 Dec 2026 01:50:00 +0000

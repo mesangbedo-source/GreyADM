@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GreyADM
+Comment=Administration with less CLI.
+Exec=/usr/bin/greyadm
+Icon=greyadm
+Terminal=true
+Categories=System;Settings;
+Keywords=greyadm;system;administration;storage;

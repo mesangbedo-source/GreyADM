@@ -1,0 +1,55 @@
+# --- Python caches ---
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Local virtual environments ---
+.venv/
+venv/
+
+# --- Build output and generated package binaries ---
+build/
+dist/
+*.deb
+*.rpm
+*.AppImage
+
+# --- Local agent / editor configuration (never public) ---
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/
+.codex/
+.opencode/
+.cursor/
+.aider*
+.hermes/
+.pi/
+.github/copilot-instructions.md
+
+# --- Private environment and credential material ---
+.env
+.env.*
+*.kdbx
+*.key
+*.pem
+*.p12
+*.pfx
+*.rev
+.netrc
+.npmrc
+.git-credentials
+
+# --- Internal engineering records and QA evidence ---
+MIGRATION-HANDOVER.md
+PROGRESS.md
+docs/ACCEPTANCE-REPORT*
+docs/STORAGE-DEV-REPORT*
+docs/DEFECT-REGISTER.md
+docs/E2E-REPORT*
+docs/audit/
+*-QA/
+GreyADM-Privacy-Audit/
+ref/
+logs/
+*.log
