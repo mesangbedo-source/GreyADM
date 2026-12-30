@@ -28,9 +28,10 @@ cp -a src/greyadm "$STAGE/AppDir/usr/lib/greyadm/"
 find "$STAGE/AppDir" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find "$STAGE/AppDir" -name '*.pyc' -delete 2>/dev/null || true
 
-# licensing and attribution documents
+# licensing and attribution documents — world-readable (644) so they are
+# readable by every user regardless of the source checkout's modes.
 mkdir -p "$STAGE/AppDir/usr/share/doc/greyadm"
-cp -a LICENSE NOTICE LICENSING.md "$STAGE/AppDir/usr/share/doc/greyadm/"
+install -m 644 LICENSE NOTICE LICENSING.md "$STAGE/AppDir/usr/share/doc/greyadm/"
 
 cat > "$STAGE/AppDir/usr/bin/greyadm" <<'LAUNCH'
 #!/bin/bash

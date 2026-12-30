@@ -101,6 +101,80 @@ bash packaging/build-appimage.sh 1.0   # -> build/appimage/GreyADM-1.0-x86_64.Ap
 - Works without FUSE via `./GreyADM-1.0-x86_64.AppImage
   --appimage-extract` then running `squashfs-root/AppRun`.
 
+## Licensing inclusion and verification
+
+GreyADM is Apache-2.0. Beyond the licence's own minimum, this project
+imposes a **distribution policy**: every official software distribution
+must physically contain readable copies of the three authoritative
+repository documents, taken from the exact source revision being
+packaged:
+
+| Document | Source location |
+|---|---|
+| `LICENSE` | repository root |
+| `NOTICE` | repository root |
+| `LICENSING.md` | repository root |
+
+A hyperlink, a package-metadata identifier, or a reference to a
+system-wide licence file does **not** satisfy this policy.
+
+### Expected installation locations
+
+| Format | Location |
+|---|---|
+| DEB (Debian/Ubuntu/Mint) | `/usr/share/doc/greyadm/{LICENSE,NOTICE,LICENSING.md,copyright}` |
+| RPM (Fedora, openSUSE) | `%license LICENSE` → `/usr/share/licenses/greyadm*/LICENSE`; `%doc NOTICE LICENSING.md` → `/usr/share/doc/greyadm*/` |
+| AppImage | `usr/share/doc/greyadm/{LICENSE,NOTICE,LICENSING.md}` |
+| Source archive / SRPM | repository root inside the archive / inner source tarball |
+
+Documentation installed world-readable (mode 644) so it is readable by
+every user, not only root.
+
+### Verifying a build
+
+The verifier inspects **actual generated artifacts** — never the source
+tree, build scripts or staging directories alone.
+
+```bash
+# one package
+python3 tests/licence_audit.py --artifact build/deb/greyadm_1.0_all.deb
+
+# a complete release inventory (directory of built artifacts)
+python3 tests/licence_audit.py --artifacts <dir>
+
+# as part of the test suite (artifact modes are skipped when none supplied)
+GREYADM_LICENCE_ARTIFACTS=<dir> python3 -m pytest tests/test_licence_inclusion.py
+```
+
+Required inspection tools: `tar`/`xz`, `dpkg-deb`, `rpm2cpio`+`cpio`,
+`rpm` (metadata), and `7z` or `unsquashfs` (AppImage). A missing tool is
+reported as a **failure**, never a pass.
+
+### Failure conditions and exit status
+
+Exit status is `0` only when every supplied artifact passes. Non-zero
+when: a required document is missing, empty, unreadable, compressed
+beyond recognition, or does not byte-match the source revision; the
+Apache-2.0 text is incomplete; copyright attribution is wrong; package
+licence metadata is missing or declares an undeclared placeholder; a
+required distribution format is absent; the artifact directory is empty;
+or an artifact cannot be inspected.
+
+**Release gate boundary:** publication to GitHub is a manual upload. The
+gate below must be run before uploading; nothing technically prevents an
+upload that skips it.
+
+```bash
+python3 tests/licence_audit.py --artifacts <release-dir> || exit 1
+```
+
+### Adding a future distribution format
+
+Add an inspector to `tests/licence_audit.py` (`check_<format>`), register
+it in `_INSPECTORS`, extend `detect_format`, and add the format to
+`verify_inventory`'s `required_formats` so it cannot be silently omitted.
+Add a negative fixture for it in `tests/test_licence_inclusion.py`.
+
 ## Verification results (0.3.1 — historical record, pre-rebrand names)
 
 - **RPM (fedora:45, rootless podman):** `dnf install` resolves the

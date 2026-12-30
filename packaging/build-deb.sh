@@ -23,9 +23,13 @@ cp -a src/greyadm "$BUILD/usr/lib/greyadm/"
 find "$BUILD/usr/lib/greyadm" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 find "$BUILD/usr/lib/greyadm" -name '*.pyc' -delete 2>/dev/null || true
 
-# licensing and attribution documents
+# licensing and attribution documents.
+# Installed world-readable (644) so the documents are readable by every
+# user, not only root, and independent of the source checkout's modes.
+# Debian convention also expects the copyright file beside the docs.
 mkdir -p "$BUILD/usr/share/doc/greyadm"
-cp -a LICENSE NOTICE LICENSING.md "$BUILD/usr/share/doc/greyadm/"
+install -m 644 LICENSE NOTICE LICENSING.md "$BUILD/usr/share/doc/greyadm/"
+install -m 644 packaging/debian/copyright "$BUILD/usr/share/doc/greyadm/copyright"
 cp packaging/debian/copyright "$BUILD/DEBIAN/copyright"
 
 # entry points
