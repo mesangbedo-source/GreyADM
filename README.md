@@ -55,7 +55,7 @@ The following demonstration illustrates the GreyADM terminal interface and its s
 
 ### Storage administration
 
-![GreyADM storage administration](docs/screenshots/yaist-storage.png)
+![GreyADM storage administration](docs/screenshots/demonstration.gif)
 
 GreyADM provides a central interface for managing conventional filesystems, advanced storage technologies and zoned storage devices.
 
