@@ -9,11 +9,15 @@ real sudo needed.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import sys
 import unittest
 from unittest import mock
 
-from greyadm.core import execute
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from greyadm.core import execute  # noqa: E402
 
 
 def _fake_result(returncode: int, stdout: str = "", stderr: str = ""):

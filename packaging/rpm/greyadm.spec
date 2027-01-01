@@ -11,7 +11,7 @@
 # LICENSING.md files (included in this package via %license/%doc below).
 
 Name:           greyadm
-Version:        1.0.1
+Version:        1.0.2
 Release:        1%{?dist}
 Summary:        GreyADM - Grey Administration Manager
 License:        Apache-2.0
@@ -185,6 +185,13 @@ fi
 /usr/share/icons/hicolor/scalable/apps/greyadm.svg
 
 %changelog
+* Fri Jan 01 2027 Moses Olabhele Esangbedo <moses@esangbedo.com> - 1.0.2-1
+- Rendering corrections: ellipsised truncated control-centre labels and
+  descriptions, input cursor placed inside fields with stray cursors hidden,
+  framed-dialog title truncation, display-width aware truncation for wide
+  Unicode characters.
+- Compatibility: lazy guarded getlogin() fallback for tty-less sudo rules.
+
 * Wed Dec 30 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 1.0.1-1
 - Maintenance release: licence inclusion enforcement across all
   distribution formats, permanent automated licence verification,
@@ -227,7 +234,7 @@ fi
 - Maintainer metadata correction: official Packager tag added
   (Moses Olabhele Esangbedo <moses@esangbedo.com>); matching DEB
   Maintainer correction in packaging/build-deb.sh (removes the
-  "local <root@localhost>" placeholder). No functional changes;
+  placeholder local maintainer identity). No functional changes;
   src/ untouched.
 * Wed Dec 23 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 0.4.4-1 (rebuild #3)
 - Rebuild including: YaIST branding capitalisation + operational-UI
@@ -263,7 +270,7 @@ fi
   excludes .venv, __pycache__, QA artifacts, screenshots and the legacy/
   packaged binaries (deb/rpm/AppImage) the repo carries.
 - Fedora work developed and tested on kernel 7.3.10-300.fc45.x86_64.
-* Sun Dec 20 2026 Pi <pi@localhost> - 0.4.3-1
+* Sun Dec 20 2026 Moses Olabhele Esangbedo <moses@esangbedo.com> - 0.4.3-1
 - Module-level end-to-end PTY test suite (tui_harness, test_modules).
 - software: read section from pkg.candidate; guard None candidate.
 - Unified YaiST branding across docs and packaging.

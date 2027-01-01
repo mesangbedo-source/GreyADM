@@ -318,8 +318,17 @@ def cmd_install_sudo() -> int:
     # spec authorizes nothing the app does.  Admin opt-in only; this
     # command is never invoked automatically by any packaging path.
     py = sys.executable or "/usr/bin/python3"
+    # Lazy, guarded fallback: the old form evaluated os.getlogin() eagerly
+    # as the environ.get default, raising OSError in tty-less contexts even
+    # when SUDO_USER was set (exposed by test_execute_helper).
+    _user = os.environ.get("SUDO_USER")
+    if not _user:
+        try:
+            _user = os.getlogin() or "root"
+        except OSError:
+            _user = "root"
     rule = (f"# greyadm: narrow sudo rule for the greyadm helper only\n"
-            f"{os.environ.get('SUDO_USER', os.getlogin() or 'root')} "
+            f"{_user} "
             f"ALL=(root) NOPASSWD: {py} {me} *\n")
     path = "/etc/sudoers.d/99-greyadm"
     atomic_write(path, rule, 0o440, backup_dir="/var/backups/greyadm")

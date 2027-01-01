@@ -1,6 +1,13 @@
 #!/bin/bash
 # Build a local Fedora RPM (noarch) + SRPM for greyadm.
 #
+# Privacy (permanent): RPM BuildHost must carry the neutral project value
+# "greyadm-build", never a machine hostname. Container builds set it inside
+# the container; native VM builds must wrap rpmbuild in a neutral UTS
+# namespace (unshare -Uru + hostname greyadm-build), as the 1.0.1 release
+# builds did. Source tarballs are packed with --owner=0 --group=0 so
+# archive metadata never carries build-machine ownership.
+#
 # Clean source tree: `git archive HEAD src/ assets/ LICENSE NOTICE LICENSING.md` — tracked files only, so the
 # tarball never contains .venv, __pycache__, QA artifacts, screenshots,
 # legacy/ or the packaged binaries (deb/rpm/AppImage) the repo carries.
@@ -16,7 +23,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-1.0.1}"
+VERSION="${1:-1.0.2}"
 PROXY="${GREYADM_RPM_PROXY-${YAIST_RPM_PROXY-}}"
 IMAGE=registry.fedoraproject.org/fedora:45
 OUT=build/rpm
@@ -28,7 +35,7 @@ mkdir -p "$STAGE/greyadm-$VERSION"
 git archive HEAD src/ assets/ LICENSE NOTICE LICENSING.md | tar -x -C "$STAGE/greyadm-$VERSION"
 cp packaging/rpm/greyadm.spec "$STAGE/greyadm-$VERSION/"
 TARBALL="$STAGE/greyadm-$VERSION.tar.gz"
-tar czf "$TARBALL" -C "$STAGE" "greyadm-$VERSION"
+tar --owner=0 --group=0 -czf "$TARBALL" -C "$STAGE" "greyadm-$VERSION"
 mkdir -p "$OUT"
 cp "$TARBALL" "$OUT/"   # provenance: exact source tarball of this build
 
@@ -46,7 +53,7 @@ if [ -n "$PROXY" ]; then
   RUN_ENV=(-e "HTTPS_PROXY=$PROXY" -e "HTTP_PROXY=$PROXY")
   DNF_OPTS=(--setopt "proxy=$PROXY")
 fi
-podman run --rm "${RUN_ENV[@]}" \
+podman run --rm --hostname greyadm-build "${RUN_ENV[@]}" \
   -v "$TARBALL:/tmp/$(basename "$TARBALL"):Z" -v "$PWD/$OUT:/out:Z" "$IMAGE" \
   bash -c "dnf -y ${DNF_OPTS[*]} install rpm-build tar && \
     rpmbuild -ta /tmp/$(basename "$TARBALL") --define '_topdir /tmp/rb' && \

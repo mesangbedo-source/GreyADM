@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.2] - 2027-01-01
+
+Maintenance release focused on terminal rendering fidelity, helper
+compatibility and release integrity. No new application features.
+
+### Fixed
+
+- Control-centre labels and descriptions that no longer fit are marked with
+  an ellipsis instead of being cut mid-word.
+- Input cursors are placed inside the input field; stray block cursors are
+  hidden on non-input screens.
+- Framed-dialog titles are truncated with an ellipsis at the frame budget.
+- Truncation budgets are display-width aware: wide Unicode (2-cell)
+  characters no longer break column alignment.
+- `helper.cmd_install_sudo` resolves sudo rules on tty-less hosts via a lazy
+  guarded `getlogin()` fallback.
+
+### Internal (test/harness, not user-facing)
+
+- Owned-process visual-capture lifecycle and condition-based capture
+  acceptance; capture virtual screen sized to the terminal window;
+  environment-gated RAID sync coverage; condition-based render synchronisation
+  in module end-to-end checks; permanent licence-inclusion and visual-baseline
+  regression suites.
+
 ## [1.0.1] - 2026-12-30
 
 Maintenance release focused on software distribution, licensing,

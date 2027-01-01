@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from greyadm.inventory import collect_snapshot
 from greyadm.modules import get as get_module, load_all, MODULES, categories
 from greyadm.modules.base import (
-    ModuleContext, draw_box, draw_keyhints, init_colors, attr_color,
+    ModuleContext, draw_box, draw_keyhints, init_colors, attr_color, _ell,
 )
 
 MIN_W, MIN_H = 60, 12
@@ -123,6 +123,7 @@ def _control_centre(stdscr, snap: dict) -> None:
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
+        curses.curs_set(0)  # control centre has no input field
         if h < MIN_H or w < MIN_W:
             stdscr.addnstr(0, 0, f"terminal too small ({w}x{h}, need {MIN_W}x{MIN_H})",
                            w - 1, attr_color(stdscr, colors_ok, 3))
@@ -169,7 +170,7 @@ def _control_centre(stdscr, snap: dict) -> None:
             if sel:
                 stdscr.addnstr(y, 1, " " * (lw - 2), lw - 2,
                                attr_color(stdscr, colors_ok, 6, True))
-            stdscr.addnstr(y, 2, f"{'>' if sel else ' '} {c}"[:lw - 3], lw - 3,
+            stdscr.addnstr(y, 2, _ell(f"{'>' if sel else ' '} {c}", lw - 3), lw - 3,
                            attr_color(stdscr, colors_ok, 6 if sel else 5, sel))
 
         # modules frame
@@ -187,11 +188,13 @@ def _control_centre(stdscr, snap: dict) -> None:
             desc = m["description"]
             base = attr_color(stdscr, colors_ok, 6 if sel else 5, sel)
             labw = min(28, (w - lw) // 2)
-            stdscr.addnstr(y, lw + 2, f"{'>' if sel else ' '} {label}"[:labw + 1], labw + 1, base)
+            stdscr.addnstr(y, lw + 2, _ell(f"{'>' if sel else ' '} {label}", labw + 1),
+                           labw + 1, base)
             if desc:
                 dx = lw + 4 + labw
                 dattr = base if sel else (attr_color(stdscr, colors_ok, 5) | curses.A_DIM)
-                stdscr.addnstr(y, dx, desc[:max(0, w - dx - 1)], max(0, w - dx - 1), dattr)
+                budget = max(0, w - dx - 1)
+                stdscr.addnstr(y, dx, _ell(desc, budget), budget, dattr)
 
         hints = [("Tab/→", "switch frame"), ("↑↓", "move"), ("Enter", "select"),
                  ("Esc/q", "back" if pane == 1 else "quit")]

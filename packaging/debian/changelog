@@ -1,3 +1,13 @@
+greyadm (1.0.2) unstable; urgency=medium
+
+  * Rendering corrections: ellipsised truncated control-centre labels and
+    descriptions, input cursor placed inside fields with stray cursors
+    hidden, framed-dialog title truncation, display-width aware truncation
+    for wide Unicode characters.
+  * Compatibility: lazy guarded getlogin() fallback for tty-less sudo rules.
+
+ -- Moses Olabhele Esangbedo <moses@esangbedo.com>  Fri, 01 Jan 2027 05:40:00 +0000
+
 greyadm (1.0.1) unstable; urgency=medium
 
   * Maintenance release: licence inclusion enforcement across all

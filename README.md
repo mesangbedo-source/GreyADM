@@ -32,7 +32,7 @@ Inspired by openSUSE's YaST and the administration utilities of MX Linux, GreyAD
 
 The following demonstration illustrates the GreyADM terminal interface and its system administration workflow.
 
-![GreyADM demonstration](docs/screenshots/yaist-demonstration.gif)
+![GreyADM demonstration](docs/screenshots/demonstration.gif)
 
 ## Key features
 
@@ -65,7 +65,7 @@ These RAID levels have been tested using Linux kernel software RAID arrays in is
 
 ### AI-assisted administration
 
-![GreyADM artificial intelligence](docs/screenshots/yaist-artificial-intelligence.png)
+![GreyADM artificial intelligence](docs/screenshots/greyadm-artificial-intelligence.png)
 
 GreyADM integrates configurable large language models into supported administration workflows, including software updates, kernel management and dependency resolution.
 

@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -162,7 +163,14 @@ class ReadOnlyFunctionTest(unittest.TestCase):
         try:
             app.drain(1.6)
             self.assertTrue(app.choose(item), f"{module}: cannot reach '{item}'")
-            app.drain(2.5)
+            # THD-03-class stabilization: wait until the sub-screen actually
+            # replaces the menu instead of trusting a fixed drain (a fixed
+            # drain raced slow hosts: menu still on screen at capture time).
+            menu_text = app.screen()
+            deadline = time.monotonic() + 8.0
+            while time.monotonic() < deadline and app.screen() == menu_text:
+                app.drain(0.2)
+            app.drain(1.0)
             self.assertTrue(app.alive(), f"{module}/{item}: crashed")
             text = app.screen()
             self.assertGreaterEqual(len(app.visible_lines()), min_lines,

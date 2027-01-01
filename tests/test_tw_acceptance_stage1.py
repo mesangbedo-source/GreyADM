@@ -23,6 +23,7 @@ never against the app's own message.
 from __future__ import annotations
 
 import os
+import glob
 import shutil
 import subprocess
 import sys
@@ -158,6 +159,10 @@ async def test_btrfs_menu_lists_os_filesystem_with_device():
 
 
 # ------------------------------------------------------- RAID sync column
+@pytest.mark.skipif(
+    not shutil.which("mdadm") or not glob.glob("/dev/md*"),
+    reason="no mdadm/no md device: MD RAID table absent by design "
+           "(message-box unavailable state); environmental (class F)")
 async def test_raid_menu_replace_member_and_sync_column():
     """Partitioner > Software RAID: new 'Replace member' entry present and
     the inventory table carries the sync column (Stage-1 surfaces)."""

@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-1.0.1}"
+VERSION="${1:-1.0.2}"
 ARCH=x86_64
 NAME=GreyADM
 APPID=org.greyadm.GreyADM
@@ -82,6 +82,16 @@ if ! command -v appimagetool >/dev/null 2>&1; then
     TOOL="$TOOLS/appimagetool"
 else
     TOOL=appimagetool
+fi
+
+# --- ownership normalisation (privacy) ------------------------------------
+# The packed payload must not carry build-machine ownership metadata
+# (PRIV-020 class). Root ownership is required; fail closed otherwise.
+if [ "$(id -u)" -eq 0 ]; then
+    chown -R root:root "$STAGE/AppDir"
+else
+    sudo -n chown -R root:root "$STAGE/AppDir" 2>/dev/null \
+        || { echo "ERROR: root ownership of AppDir required (run as root or grant sudo)" >&2; exit 1; }
 fi
 
 ARCH=$ARCH "$TOOL" "$STAGE/AppDir" "$AI" 2>&1 | tail -3

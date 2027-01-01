@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-1.0.1}"
+VERSION="${1:-1.0.2}"
 PKG="greyadm_${VERSION}_all.deb"
 BUILD="build/deb"
 

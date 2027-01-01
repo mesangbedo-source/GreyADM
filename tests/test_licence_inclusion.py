@@ -233,6 +233,9 @@ class TestArtifactInclusion(unittest.TestCase):
         self.assertEqual(findings, [], "release inventory failures: " + "; ".join(findings))
 
 
+HAS_DPKG = shutil.which("dpkg-deb") is not None
+
+
 class TestNegativeFixtures(unittest.TestCase):
     """Mode A: prove the verifier rejects each simulated defect."""
 
@@ -325,16 +328,22 @@ class TestNegativeFixtures(unittest.TestCase):
                 fh.truncate(size // 2)
             self._assert_reject(p, _docs())
 
+    @unittest.skipUnless(HAS_DPKG,
+                         "dpkg-deb absent on this host (environmental)")
     def test_016_compressed_docs_pass(self):
         with tempfile.TemporaryDirectory() as td:
             p = _make_deb(td, compress_docs=True)
             self.assertEqual(verify_artifact(p, _docs()), [])
 
+    @unittest.skipUnless(HAS_DPKG,
+                         "dpkg-deb absent on this host (environmental)")
     def test_011_deb_missing_copyright_fails(self):
         with tempfile.TemporaryDirectory() as td:
             p = _make_deb(td, no_copyright=True)
             self._assert_reject(p, _docs())
 
+    @unittest.skipUnless(HAS_DPKG,
+                         "dpkg-deb absent on this host (environmental)")
     def test_deb_missing_license_fails(self):
         with tempfile.TemporaryDirectory() as td:
             p = _make_deb(td, drop=("LICENSE",))
@@ -361,6 +370,8 @@ class TestNegativeFixtures(unittest.TestCase):
                   encoding="utf-8") as fh:
             self.assertNotIn("LicenseRef-Project-License-Undeclared", fh.read())
 
+    @unittest.skipUnless(HAS_DPKG,
+                         "dpkg-deb absent on this host (environmental)")
     def test_018_metadata_only_fails(self):
         """A DEB whose control declares Apache-2.0 but ships no documents."""
         with tempfile.TemporaryDirectory() as td:

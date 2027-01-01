@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 
 from greyadm.core import ops as opsmod
 from greyadm.core.execute import plan_execute, prepare_local, run_helper
@@ -231,9 +232,9 @@ def draw_box(stdscr, top: int, left: int, height: int, width: int, title: str = 
         win.attrset(border)
         win.box()
         if title:
-            t = f" {title} "
+            t = _ell(f" {title} ", max(0, width - 4))
             tattr = curses.A_BOLD | (curses.color_pair(5) if colors_ok else 0)
-            win.addnstr(0, 2, t[:max(0, width - 4)], max(0, width - 4), tattr)
+            win.addnstr(0, 2, t, max(0, width - 4), tattr)
     except curses.error:
         pass
 
@@ -247,6 +248,32 @@ def status_line(stdscr, y: int, text: str, colors_ok: bool = True) -> None:
         stdscr.addnstr(y, 2, text[:w - 3], w - 3, attr_color(stdscr, colors_ok, 4))
     except curses.error:
         pass
+
+
+def _dw(s: str) -> int:
+    """Terminal display width (CJK wide/fullwidth chars occupy 2 cells)."""
+    import unicodedata
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+
+
+def _ell(s: str, budget: int) -> str:
+    """Truncate `s` to `budget` display cells, marking truncation with an
+    ellipsis so mid-word clipping is visible (VIS-02 convention, matching
+    message_box/list_view ellipsis behaviour). Width-aware (VIS-05)."""
+    if budget <= 0:
+        return ""
+    if _dw(s) <= budget:
+        return s
+    ell = "…" if budget >= 2 else ""
+    limit = budget - _dw(ell)
+    out, w = "", 0
+    for c in s:
+        cw = 2 if unicodedata.east_asian_width(c) in "WF" else 1
+        if w + cw > limit:
+            break
+        out += c
+        w += cw
+    return out + ell
 
 
 def draw_keyhints(stdscr, hints: list[tuple[str, str]], colors_ok: bool = True,
@@ -273,12 +300,13 @@ def _item_row(stdscr, y: int, x: int, width: int, label: str, desc: str,
         stdscr.addnstr(y, x - 1, " " * (width + 1), width + 1,
                        attr_color(stdscr, colors_ok, 6, True))
     base = attr_color(stdscr, colors_ok, 6 if sel else 5, sel)
-    lab = f"{'>' if sel else ' '} {label}"
-    stdscr.addnstr(y, x, lab[:width - 2], width - 2, base)
+    lab = _ell(f"{'>' if sel else ' '} {label}", width - 2)
+    stdscr.addnstr(y, x, lab, width - 2, base)
     if desc:
         dx = min(x + len(lab) + 2, x + width - 10)
         dattr = base if sel else (attr_color(stdscr, colors_ok, 5) | curses.A_DIM)
-        stdscr.addnstr(y, dx, desc, max(0, x + width - dx - 1), dattr)
+        stdscr.addnstr(y, dx, _ell(desc, max(0, x + width - dx - 1)),
+                       max(0, x + width - dx - 1), dattr)
 
 
 def menu(stdscr, title: str, items: list[tuple[str, str]], colors_ok: bool = True,
@@ -294,6 +322,7 @@ def menu(stdscr, title: str, items: list[tuple[str, str]], colors_ok: bool = Tru
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
+        curses.curs_set(0)  # menu: no editing; hide stray hardware cursor
         visible = h - 4
         if idx < top:
             top = idx
@@ -356,6 +385,7 @@ def search_menu(stdscr, title: str, items: list[tuple[str, str]],
         if len(filtered) > visible:
             box_title = f"{title}  ({idx + 1}/{len(filtered)})"
         draw_box(stdscr, 0, 0, h, w, box_title, colors_ok)
+        curses.curs_set(0)  # no input field: keep the hardware cursor hidden
         # label column keeps descriptions from overlapping long labels
         labelw = min(30, max(10, (w - 10) // 2))
         descx = 4 + labelw + 2
@@ -372,10 +402,12 @@ def search_menu(stdscr, title: str, items: list[tuple[str, str]],
                 stdscr.addnstr(y, 1, " " * (w - 2), w - 2,
                                attr_color(stdscr, colors_ok, 6, True))
             base = attr_color(stdscr, colors_ok, 6 if sel else 5, sel)
-            stdscr.addnstr(y, 3, f"{'>' if sel else ' '}{label}"[:labelw + 1], labelw + 1, base)
+            stdscr.addnstr(y, 3, _ell(f"{'>' if sel else ' '}{label}", labelw + 1),
+                           labelw + 1, base)
             if desc:
                 dattr = base if sel else (attr_color(stdscr, colors_ok, 5) | curses.A_DIM)
-                stdscr.addnstr(y, descx, desc[:max(0, w - descx - 1)], max(0, w - descx - 1), dattr)
+                stdscr.addnstr(y, descx, _ell(desc, max(0, w - descx - 1)),
+                               max(0, w - descx - 1), dattr)
         q = f"/{query}" if query else ""
         status_line(stdscr, 1 + visible, q, colors_ok)
         draw_keyhints(stdscr, [("/", "search"), ("↑↓", "move"), ("Enter", "select"),
@@ -442,12 +474,14 @@ def text_input(stdscr, prompt: str, secret: bool = False, default: str = "",
         draw_box(stdscr, 0, 0, h, w, prompt[:max(0, w - 4)], colors_ok)
         shown = "*" * len(value) if secret else value
         stdscr.addnstr(2, 2, shown[:w - 4], w - 4, attr_color(stdscr, colors_ok, 5, True))
+        # Hints first, cursor last: drawing hints after move() left the
+        # hardware cursor parked at the end of the hint bar (VIS-01).
+        draw_keyhints(stdscr, [("Enter", "ok"), ("Esc", "cancel")], colors_ok)
         curses.curs_set(1)
         try:
             stdscr.move(2, 2 + min(len(shown), w - 4))
         except curses.error:
             pass
-        draw_keyhints(stdscr, [("Enter", "ok"), ("Esc", "cancel")], colors_ok)
         stdscr.refresh()
         key = stdscr.getch()
         if key in (10, 13, curses.KEY_ENTER):
@@ -471,6 +505,7 @@ def confirm(stdscr, question: str, colors_ok: bool = True) -> bool:
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
+        curses.curs_set(0)
         draw_box(stdscr, 0, 0, h, w, "Confirm", colors_ok)
         stdscr.addnstr(2, 2, question[:w - 4], w - 4, attr_color(stdscr, colors_ok, 5, True))
         for i, (label, sel) in enumerate([("Yes", yes), ("No", not yes)]):
@@ -500,6 +535,7 @@ def message_box(stdscr, title: str, lines: list[str], colors_ok: bool = True) ->
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
+        curses.curs_set(0)
         draw_box(stdscr, 0, 0, h, w, title[:max(0, w - 4)], colors_ok)
         visible = h - 3
         # width-aware clipping (F45-R03): content window w-6 starting at col
@@ -553,12 +589,22 @@ def _fit_columns(columns: list[tuple[str, int]], budget: int) -> list[int]:
 
 
 def _cell(text, width: int) -> str:
-    """Truncate cell/header text to width with a visible ellipsis
-    (F45-R03/R04)."""
+    """Truncate cell/header text to `width` display cells with a visible
+    ellipsis (F45-R03/R04). Width-aware (VIS-05)."""
     text = str(text)
-    if len(text) <= width:
+    if _dw(text) <= width:
         return text
-    return text[:width - 1] + "…" if width >= 2 else text[:width]
+    ell = "…" if width >= 2 else ""
+    limit = width - _dw(ell)
+    out, w = "", 0
+    import unicodedata
+    for c in text:
+        cw = 2 if unicodedata.east_asian_width(c) in "WF" else 1
+        if w + cw > limit:
+            break
+        out += c
+        w += cw
+    return out + ell
 
 
 def list_view(stdscr, title: str, columns: list[tuple[str, int]], rows: list[list[str]],
@@ -578,6 +624,7 @@ def list_view(stdscr, title: str, columns: list[tuple[str, int]], rows: list[lis
         h, w = stdscr.getmaxyx()
         visible = h - 4
         stdscr.erase()
+        curses.curs_set(0)
         box_title = f"{title}  ({len(shown)} rows)"
         if query:
             box_title += f"  /{query}"
@@ -733,6 +780,7 @@ def _double_confirm(stdscr, prep: dict, colors_ok: bool) -> bool:
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
+        curses.curs_set(0)
         draw_box(stdscr, 0, 0, h, w, "Irreversible operation", colors_ok)
         shown = text.replace("\n", " ")
         for i, line in enumerate(text.splitlines()[:h - 4]):
